@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { ActivityIndicator, Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import {
@@ -13,6 +13,7 @@ import { Manrope_600SemiBold } from '@expo-google-fonts/manrope/600SemiBold';
 import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { PlayfairDisplay_700Bold_Italic } from '@expo-google-fonts/playfair-display/700Bold_Italic';
 import { Feather } from '@react-native-vector-icons/feather';
+import { AccessScreen } from './src/AccessScreen';
 import { Booking } from './src/Booking';
 import type { BookingPreset } from './src/bookingCatalog';
 import { doctorRecords, patientRecords } from './src/clinicRecords';
@@ -27,16 +28,17 @@ import { Portrait } from './src/Portrait';
 import { PatientUpdates } from './src/PatientUpdates';
 import { VisitCard } from './src/VisitCard';
 import {
-  bookSlot, cancelVisit, demoPatientName, doctorVisits, markPatientUpdatesRead, patientVisits, rescheduleVisit, saveProtocol, signedInDoctor, startVisit,
-  updateContact, visitHistory, type BranchId, type Mutation, type Role,
+  bookSlot, cancelVisit, demoPatientName, doctorPatientHistory, doctors, doctorVisits, markPatientUpdatesRead, patientVisits, rescheduleVisit, saveProtocol, startVisit,
+  updateContact, type BranchId, type Mutation, type Role,
 } from './src/demo';
 import { color, font } from './src/theme';
-import { ActionButton, EmptyState, Tag, typography } from './src/ui';
+import { ActionButton, EmptyState, RoleTabs, Segment, Tag, typography } from './src/ui';
 
 type PatientTab = 'home' | 'visits' | 'record' | 'profile';
 type Notice = { text: string; error?: boolean };
 type RecordViewer = { role: 'patient' } | { role: 'doctor'; branchId: BranchId; visitId: string };
 type Routes = {
+  Access: undefined;
   Patient: { tab?: PatientTab; notice?: Notice } | undefined;
   Doctor: undefined;
   Booking: { visitId?: string; preset?: BookingPreset } | undefined;
@@ -45,11 +47,10 @@ type Routes = {
   RecordFile: { recordId: string; viewer: RecordViewer };
   Finance: undefined;
   PatientUpdates: undefined;
-  Help: { role: Role };
+  Help: undefined;
   Protocol: { visitId: string; branchId: BranchId };
 };
-type FrameNavigation = Pick<NativeStackNavigationProp<Routes>, 'reset' | 'push'>;
-type FeatherName = ComponentProps<typeof Feather>['name'];
+type FrameNavigation = Pick<NativeStackNavigationProp<Routes>, 'push'>;
 type ScreenProps<Screen extends keyof Routes> = NativeStackScreenProps<Routes, Screen>;
 type Scroll = ComponentRef<typeof ScrollView>;
 
@@ -89,7 +90,7 @@ export default function App() {
 
 function Navigator() {
   const reduced = useReducedMotion();
-  const { ready } = useDemoWorkspace();
+  const { ready, session } = useDemoWorkspace();
   if (!ready) {
     return (
       <SafeAreaView style={styles.loading}>
@@ -103,7 +104,6 @@ function Navigator() {
   return (
     <NavigationContainer theme={theme} documentTitle={{ formatter: options => options?.title ? options.title + ' · MyDoc' : 'MyDoc' }}>
       <Stack.Navigator
-        initialRouteName="Patient"
         screenOptions={{
           headerShown: false,
           contentStyle: styles.safe,
@@ -111,16 +111,29 @@ function Navigator() {
           gestureEnabled: true,
         }}
       >
-        <Stack.Screen name="Patient" component={PatientScreen} options={{ title: 'Кабинет пациента' }} />
-        <Stack.Screen name="Doctor" component={DoctorScreen} options={{ title: 'Расписание врача' }} />
-        <Stack.Screen name="Booking" component={BookingScreen} options={{ title: 'Запись на приём' }} />
-        <Stack.Screen name="CancelVisit" component={CancelScreen} options={{ title: 'Отмена записи' }} />
-        <Stack.Screen name="Result" component={ResultScreen} options={{ title: 'Заключение врача' }} />
-        <Stack.Screen name="RecordFile" component={RecordFileScreen} options={{ title: 'Документ медкарты' }} />
-        <Stack.Screen name="Finance" component={FinanceScreen} options={{ title: 'Платежи и бонусы' }} />
-        <Stack.Screen name="PatientUpdates" component={PatientUpdatesScreen} options={{ title: 'Уведомления' }} />
-        <Stack.Screen name="Help" component={HelpScreen} options={{ title: 'Помощь' }} />
-        <Stack.Screen name="Protocol" component={ProtocolScreen} options={{ title: 'Протокол приёма' }} />
+        {session ? (
+          <Stack.Group navigationKey={session.role === 'doctor' ? 'doctor:' + session.doctorId : 'patient'}>
+            {session.role === 'patient' ? (
+              <>
+                <Stack.Screen name="Patient" component={PatientScreen} options={{ title: 'Кабинет пациента' }} />
+                <Stack.Screen name="Booking" component={BookingScreen} options={{ title: 'Запись на приём' }} />
+                <Stack.Screen name="CancelVisit" component={CancelScreen} options={{ title: 'Отмена записи' }} />
+                <Stack.Screen name="Result" component={ResultScreen} options={{ title: 'Заключение врача' }} />
+                <Stack.Screen name="Finance" component={FinanceScreen} options={{ title: 'Платежи и бонусы' }} />
+                <Stack.Screen name="PatientUpdates" component={PatientUpdatesScreen} options={{ title: 'Уведомления' }} />
+              </>
+            ) : (
+              <>
+                <Stack.Screen name="Doctor" component={DoctorScreen} options={{ title: 'Расписание врача' }} />
+                <Stack.Screen name="Protocol" component={ProtocolScreen} options={{ title: 'Протокол приёма' }} />
+              </>
+            )}
+            <Stack.Screen name="RecordFile" component={RecordFileScreen} options={{ title: 'Документ медкарты' }} />
+            <Stack.Screen name="Help" component={HelpScreen} options={{ title: 'Помощь' }} />
+          </Stack.Group>
+        ) : (
+          <Stack.Screen name="Access" component={AccessScreen} options={{ title: 'Вход' }} />
+        )}
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -199,12 +212,16 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
 }
 
 function DoctorScreen({ navigation }: ScreenProps<'Doctor'>) {
-  const { data } = useDemoWorkspace();
-  const [branchId, setBranchId] = useState<BranchId>(signedInDoctor.branchId);
+  const { data, session } = useDemoWorkspace();
+  const [selectedBranch, setBranchId] = useState<BranchId>();
+  const doctor = session?.role === 'doctor' ? doctors.find(item => item.id === session.doctorId) : undefined;
+  if (!doctor) return null;
+  const branchId = selectedBranch ?? doctor.branchId;
   return (
     <Frame role="doctor" navigation={navigation}>
       <DoctorSchedule
-        visits={doctorVisits(data, branchId)}
+        doctor={doctor}
+        visits={doctorVisits(data, session, branchId)}
         branchId={branchId}
         choose={setBranchId}
         open={visitId => navigation.push('Protocol', { branchId, visitId })}
@@ -299,13 +316,16 @@ function ResultScreen({ route, navigation }: ScreenProps<'Result'>) {
 }
 
 function RecordFileScreen({ route, navigation }: ScreenProps<'RecordFile'>) {
-  const { data } = useDemoWorkspace();
+  const { data, session } = useDemoWorkspace();
   const { recordId, viewer } = route.params;
-  const records = viewer.role === 'patient' ? patientRecords('all') : doctorRecords(data, viewer.branchId, viewer.visitId);
+  if (!session) return null;
+  const records = session.role === viewer.role
+    ? viewer.role === 'patient' ? patientRecords('all') : doctorRecords(data, session, viewer.branchId, viewer.visitId)
+    : [];
   const record = records.find(item => item.id === recordId);
 
   return (
-    <Frame role={viewer.role} navigation={navigation} detail={{ title: 'Медкарта', back: navigation.goBack }}>
+    <Frame role={session.role} navigation={navigation} detail={{ title: 'Медкарта', back: navigation.goBack }}>
       {record ? (
         <RecordDetails record={record} back={navigation.goBack} />
       ) : (
@@ -344,8 +364,10 @@ function PatientUpdatesScreen({ navigation }: ScreenProps<'PatientUpdates'>) {
   );
 }
 
-function HelpScreen({ route, navigation }: ScreenProps<'Help'>) {
-  const { role } = route.params;
+function HelpScreen({ navigation }: ScreenProps<'Help'>) {
+  const { session } = useDemoWorkspace();
+  if (!session) return null;
+  const { role } = session;
 
   function open(target: HelpDestination) {
     if (target === 'schedule') {
@@ -369,11 +391,10 @@ function HelpScreen({ route, navigation }: ScreenProps<'Help'>) {
 }
 
 function ProtocolScreen({ route, navigation }: ScreenProps<'Protocol'>) {
-  const { data, run } = useDemoWorkspace();
+  const { data, run, session } = useDemoWorkspace();
   const [notice, setNotice] = useState<Notice>();
   const { branchId, visitId } = route.params;
-  const visits = doctorVisits(data, branchId);
-  const visit = visits.find(candidate => candidate.id === visitId && candidate.phase !== 'cancelled');
+  const visit = doctorVisits(data, session, branchId).find(candidate => candidate.id === visitId && candidate.phase !== 'cancelled');
 
   function report(result: Mutation, text: string) {
     setNotice(result.ok ? { text } : { text: result.message, error: true });
@@ -385,13 +406,13 @@ function ProtocolScreen({ route, navigation }: ScreenProps<'Protocol'>) {
         <ProtocolEditor
           key={visit.id}
           visit={visit}
-          history={visitHistory(visits).filter(candidate => candidate.id !== visit.id)}
-          records={doctorRecords(data, branchId, visitId)}
+          history={doctorPatientHistory(data, session, branchId, visitId)}
+          records={doctorRecords(data, session, branchId, visitId)}
           openRecord={recordId => navigation.push('RecordFile', { recordId, viewer: { role: 'doctor', branchId, visitId } })}
           back={navigation.goBack}
-          start={() => report(run(current => startVisit(current, 'doctor', branchId, visitId)), 'Приём начат.')}
+          start={() => report(run(current => startVisit(current, session, branchId, visitId)), 'Приём начат.')}
           save={(fields, status) => report(
-            run(current => saveProtocol(current, 'doctor', branchId, visitId, fields, status)),
+            run(current => saveProtocol(current, session, branchId, visitId, fields, status)),
             status === 'draft' ? 'Черновик сохранён.' : 'Заключение опубликовано в медкарте пациента.',
           )}
         />
@@ -423,14 +444,10 @@ function Frame({
   showHelp?: boolean;
   children: ReactNode;
 }) {
-  const { storageWarning } = useDemoWorkspace();
-  const personName = role === 'patient' ? demoPatientName : signedInDoctor.name;
-
-  function choose(next: Role) {
-    if (role !== next) {
-      navigation.reset({ index: 0, routes: [{ name: next === 'patient' ? 'Patient' : 'Doctor' }] });
-    }
-  }
+  const { storageWarning, session, signOut } = useDemoWorkspace();
+  if (session?.role !== role) return null;
+  const doctor = session.role === 'doctor' ? doctors.find(item => item.id === session.doctorId) : undefined;
+  const personName = doctor?.name ?? demoPatientName;
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -451,7 +468,7 @@ function Frame({
             </>
           ) : (
             <View style={styles.identity}>
-              <Portrait id={role === 'patient' ? 'patient' : signedInDoctor.id} name={personName} style={styles.headerPortrait} />
+              <Portrait id={doctor?.id ?? 'patient'} name={personName} style={styles.headerPortrait} />
               <View style={styles.identityCopy}>
                 <Text style={typography.small}>{role === 'patient' ? 'Добро пожаловать' : 'Кабинет врача'}</Text>
                 <Text style={typography.label} numberOfLines={1}>{personName}</Text>
@@ -475,7 +492,7 @@ function Frame({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Помощь"
-                onPress={() => navigation.push('Help', { role })}
+                onPress={() => navigation.push('Help')}
                 style={({ pressed }) => [styles.headerButton, pressed && styles.segmentPressed]}
               >
                 <Feather name="help-circle" size={21} color={color.accent} accessible={false} />
@@ -485,11 +502,16 @@ function Frame({
         </View>
         {!detail && (
           <View style={styles.roleBar}>
-            <View style={styles.segmented}>
-              <Segment label="Пациент" selected={role === 'patient'} onPress={() => choose('patient')} />
-              <Segment label="Врач" selected={role === 'doctor'} onPress={() => choose('doctor')} />
-            </View>
-            <Text style={typography.small}>Вымышленные данные</Text>
+            <RoleTabs role={role} choose={next => { if (role !== next) signOut(next); }} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={role === 'doctor' ? 'Сменить врача' : 'Выйти из кабинета'}
+              onPress={() => signOut(role)}
+              style={({ pressed }) => [styles.exit, pressed && styles.segmentPressed]}
+            >
+              <Feather name="log-out" size={15} color={color.accent} accessible={false} />
+              <Text style={typography.small}>{role === 'doctor' ? 'Сменить врача' : 'Выйти'}</Text>
+            </Pressable>
           </View>
         )}
       </View>
@@ -549,34 +571,6 @@ function PatientTabBar({ selected, choose }: { selected: PatientTab; choose: (ta
   );
 }
 
-function Segment({
-  label,
-  selected,
-  onPress,
-  icon,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  icon?: FeatherName;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected }}
-      aria-pressed={selected}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.segment, icon && styles.tab, selected && !icon && styles.segmentSelected, pressed && styles.segmentPressed,
-      ]}
-    >
-      {icon && <Feather name={icon} size={17} color={selected ? color.accent : color.muted} accessible={false} />}
-      <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: color.surface },
   background: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
@@ -606,15 +600,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
     columnGap: 12, rowGap: 5, paddingBottom: 10,
   },
-  segmented: { flexDirection: 'row', gap: 3, padding: 3, borderRadius: 23, backgroundColor: color.background },
-  segment: {
-    justifyContent: 'center', alignItems: 'center', minHeight: 44, paddingHorizontal: 12,
-    paddingVertical: 6, borderRadius: 21,
-  },
-  tab: { flex: 1, minHeight: 53, gap: 3, paddingHorizontal: 4 },
-  segmentSelected: { backgroundColor: color.accentTint },
-  segmentText: { color: color.muted, fontSize: 12, fontFamily: font.semibold, textAlign: 'center' },
-  segmentTextSelected: { color: color.accent, fontFamily: font.bold },
+  exit: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, gap: 6 },
   segmentPressed: { opacity: 0.76 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 22, alignItems: 'center' },

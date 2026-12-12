@@ -1,4 +1,4 @@
-import { branches, doctorVisits, type BranchId, type DemoData } from './demo.ts';
+import { branches, doctorVisits, type BranchId, type DemoData, type DemoSession } from './demo.ts';
 
 export type RecordKind = 'lab' | 'document';
 
@@ -54,8 +54,8 @@ export function patientRecords(branchId: BranchId | 'all', kind?: RecordKind): C
   return records.filter(item => (branchId === 'all' || item.branchId === branchId) && (!kind || item.kind === kind));
 }
 
-export function doctorRecords(data: DemoData, branchId: BranchId, visitId: string): ClinicRecord[] {
-  const visit = doctorVisits(data, branchId).find(item => item.id === visitId && item.phase !== 'cancelled');
+export function doctorRecords(data: DemoData, session: DemoSession | undefined, branchId: BranchId, visitId: string): ClinicRecord[] {
+  const visit = doctorVisits(data, session, branchId).find(item => item.id === visitId && item.phase !== 'cancelled');
   return visit ? patientRecords(branchId) : [];
 }
 

@@ -1,4 +1,5 @@
 export type Role = 'patient' | 'doctor';
+export type DemoSession = { role: 'patient' } | { role: 'doctor'; doctorId: string };
 export type BranchId = 'md' | 'md-2';
 export type ServiceId = 'therapy' | 'cardiology';
 
@@ -55,7 +56,6 @@ type PatientId = 'demo-patient';
 const patientId: PatientId = 'demo-patient';
 
 export const demoPatientName = 'Алия К.';
-export const signedInDoctor = doctors[0];
 export const protocolTemplateName = 'Первичный приём';
 
 export type ProtocolFields = {
@@ -240,14 +240,25 @@ export function patientVisits(data: DemoData): Visit[] {
     }));
 }
 
-export function doctorVisits(data: DemoData, branchId: BranchId): Visit[] {
-  if (branchId !== signedInDoctor.branchId) return [];
-  return data.visits.filter(visit => visit.slot.doctorId === signedInDoctor.id);
+export function doctorVisits(data: DemoData, session: DemoSession | undefined, branchId: BranchId): Visit[] {
+  if (session?.role !== 'doctor') return [];
+  const doctor = doctors.find(candidate => candidate.id === session.doctorId && candidate.branchId === branchId);
+  return doctor ? data.visits.filter(visit => visit.slot.doctorId === doctor.id) : [];
 }
 
-export function startVisit(data: DemoData, role: Role, branchId: BranchId, visitId: string): Mutation {
-  const visit = doctorVisits(data, branchId).find(candidate => candidate.id === visitId);
-  if (role !== 'doctor' || !visit || visit.phase !== 'scheduled') {
+export function doctorPatientHistory(
+  data: DemoData, session: DemoSession | undefined, branchId: BranchId, visitId: string,
+): Visit[] {
+  const encounter = doctorVisits(data, session, branchId).find(visit => visit.id === visitId && visit.phase !== 'cancelled');
+  if (!encounter) return [];
+  return visitHistory(data.visits.filter(visit =>
+    visit.id !== visitId && visit.patientId === encounter.patientId && doctorFor(visit.slot).branchId === branchId
+  ));
+}
+
+export function startVisit(data: DemoData, session: DemoSession | undefined, branchId: BranchId, visitId: string): Mutation {
+  const visit = doctorVisits(data, session, branchId).find(candidate => candidate.id === visitId);
+  if (!visit || visit.phase !== 'scheduled') {
     return { ok: false, message: 'Этот приём нельзя начать.' };
   }
   return {
@@ -261,14 +272,14 @@ export function startVisit(data: DemoData, role: Role, branchId: BranchId, visit
 
 export function saveProtocol(
   data: DemoData,
-  role: Role,
+  session: DemoSession | undefined,
   branchId: BranchId,
   visitId: string,
   fields: ProtocolFields,
   status: Protocol['status'],
 ): Mutation {
-  const visit = doctorVisits(data, branchId).find(candidate => candidate.id === visitId);
-  if (role !== 'doctor' || !visit) return { ok: false, message: 'У этого врача нет доступа к записи.' };
+  const visit = doctorVisits(data, session, branchId).find(candidate => candidate.id === visitId);
+  if (!visit) return { ok: false, message: 'У этого врача нет доступа к записи.' };
   if (visit.phase === 'cancelled') {
     return { ok: false, message: 'Этот приём отменён.' };
   }

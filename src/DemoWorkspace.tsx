@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createDemo, type DemoData, type Mutation } from './demo';
+import { createDemo, type DemoData, type DemoSession, type Mutation, type Role } from './demo';
+import { findDemoSession } from './demoAccess';
 import { decodeDemo, encodeDemo } from './demoSnapshot';
 
 const storageKey = 'mydoc.medtech.demo.v1';
@@ -9,6 +10,10 @@ type DemoWorkspace = {
   data: DemoData;
   ready: boolean;
   storageWarning?: string;
+  session?: DemoSession;
+  entryRole: Role;
+  signIn: (role: Role, phone: string, credential: string) => boolean;
+  signOut: (nextRole: Role) => void;
   run: (mutation: (data: DemoData) => Mutation) => Mutation;
   reset: () => void;
 };
@@ -18,6 +23,8 @@ const Context = createContext<DemoWorkspace | null>(null);
 export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState(createDemo);
   const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<DemoSession>();
+  const [entryRole, setEntryRole] = useState<Role>('patient');
   const [storageWarning, setStorageWarning] = useState<string>();
   const current = useRef(data);
   const writes = useRef(Promise.resolve());
@@ -62,8 +69,20 @@ export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
     return result;
   }
 
+  function signIn(role: Role, phone: string, credential: string): boolean {
+    const account = findDemoSession(role, phone, credential);
+    if (!account) return false;
+    setSession(account);
+    return true;
+  }
+
+  function signOut(nextRole: Role) {
+    setEntryRole(nextRole);
+    setSession(undefined);
+  }
+
   return (
-    <Context.Provider value={{ data, ready, storageWarning, run, reset: () => commit(createDemo()) }}>
+    <Context.Provider value={{ data, ready, storageWarning, session, entryRole, signIn, signOut, run, reset: () => commit(createDemo()) }}>
       {children}
     </Context.Provider>
   );

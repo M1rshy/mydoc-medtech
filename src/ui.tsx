@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import type { ComponentProps, ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@react-native-vector-icons/feather';
+import type { Role } from './demo';
 import { FeedbackButton } from './Motion';
 import { color, font } from './theme';
 
@@ -105,7 +107,54 @@ export function EmptyState({ title, detail }: { title: string; detail: string })
   );
 }
 
+export function Segment({
+  label,
+  selected,
+  onPress,
+  icon,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  icon?: ComponentProps<typeof Feather>['name'];
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      aria-pressed={selected}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.segment, icon && styles.tab, selected && !icon && styles.segmentSelected, pressed && styles.segmentPressed,
+      ]}
+    >
+      {icon && <Feather name={icon} size={17} color={selected ? color.accent : color.muted} accessible={false} />}
+      <Text style={[styles.segmentText, selected && styles.segmentTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function RoleTabs({ role, choose }: { role: Role; choose: (role: Role) => void }) {
+  return (
+    <View style={styles.segmented}>
+      <Segment label="Пациент" selected={role === 'patient'} onPress={() => choose('patient')} />
+      <Segment label="Врач" selected={role === 'doctor'} onPress={() => choose('doctor')} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  segmented: { flexDirection: 'row', gap: 3, padding: 3, borderRadius: 23, backgroundColor: color.background },
+  segment: {
+    justifyContent: 'center', alignItems: 'center', minHeight: 44, paddingHorizontal: 12,
+    paddingVertical: 6, borderRadius: 21,
+  },
+  tab: { flex: 1, minHeight: 53, gap: 3, paddingHorizontal: 4 },
+  segmentSelected: { backgroundColor: color.accentTint },
+  segmentText: { color: color.muted, fontSize: 12, fontFamily: font.semibold, textAlign: 'center' },
+  segmentTextSelected: { color: color.accent, fontFamily: font.bold },
+  segmentPressed: { opacity: 0.76 },
   card: {
     padding: 17, gap: 10, borderWidth: 1, borderColor: color.line,
     borderRadius: 22, backgroundColor: color.surface,

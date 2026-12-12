@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { branches, demoPatientName, formatVisitDate, protocolTemplateName, signedInDoctor,
-  type BranchId, type Protocol, type ProtocolFields, type Slot, type Visit,
+import { branches, demoPatientName, formatVisitDate, protocolTemplateName, services,
+  type BranchId, type Doctor, type Protocol, type ProtocolFields, type Slot, type Visit,
 } from './demo';
 import type { ClinicRecord } from './clinicRecords';
 import { RecordList } from './MedicalRecords';
@@ -11,11 +11,13 @@ import { ActionButton, Card, Choice, EmptyState, Tag, typography } from './ui';
 import { VisitCard } from './VisitCard';
 
 export function DoctorSchedule({
+  doctor,
   visits,
   branchId,
   choose,
   open,
 }: {
+  doctor: Doctor;
   visits: Visit[];
   branchId: BranchId;
   choose: (branchId: BranchId) => void;
@@ -32,13 +34,15 @@ export function DoctorSchedule({
       return Number(leftClosed) - Number(rightClosed) ||
         left.slot.date.localeCompare(right.slot.date) || left.slot.time.localeCompare(right.slot.time);
     });
-  const allowed = branchId === signedInDoctor.branchId;
+  const allowed = branchId === doctor.branchId;
+  const homeBranch = branches.find(branch => branch.id === doctor.branchId)?.name;
+  const specialty = services.find(service => service.id === doctor.serviceId)?.name;
 
   return (
     <>
       <View style={styles.heading}>
         <Text style={typography.title} accessibilityRole="header">Расписание врача</Text>
-        <Text style={typography.muted}>{signedInDoctor.name} · Терапевт</Text>
+        <Text style={typography.muted}>{doctor.name} · {specialty}</Text>
       </View>
       <View style={styles.stack}>
         <Text style={typography.subtitle} accessibilityRole="header">Филиал</Text>
@@ -56,7 +60,7 @@ export function DoctorSchedule({
         ))}
       </View>
       {!allowed && (
-        <EmptyState title="Расписание недоступно" detail="У этой учётной записи врача есть доступ к MD." />
+        <EmptyState title="Расписание недоступно" detail={'У этого демоврача есть доступ к ' + homeBranch + '.'} />
       )}
       {allowed && orderedDates.length > 0 && (
         <View style={styles.stack}>
