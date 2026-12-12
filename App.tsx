@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import {
   createNativeStackNavigator, type NativeStackNavigationProp, type NativeStackScreenProps,
@@ -53,6 +53,7 @@ type FeatherName = ComponentProps<typeof Feather>['name'];
 type ScreenProps<Screen extends keyof Routes> = NativeStackScreenProps<Routes, Screen>;
 type Scroll = ComponentRef<typeof ScrollView>;
 
+const icon = require('./assets/icon.png');
 const Stack = createNativeStackNavigator<Routes>();
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: color.background, primary: color.accent } };
 const patientTabs = [
@@ -65,7 +66,14 @@ const patientTabs = [
 export default function App() {
   const [loaded, fontError] = useFonts({ Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold, PlayfairDisplay_700Bold_Italic });
   if (!loaded && !fontError) {
-    return <SafeAreaProvider><SafeAreaView style={styles.loading}><ActivityIndicator color={color.accent} /></SafeAreaView></SafeAreaProvider>;
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.loading}>
+          <Image source={icon} style={styles.loadingIcon} accessible={false} />
+          <ActivityIndicator color={color.accent} />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
   }
   return (
     <SafeAreaProvider>
@@ -85,6 +93,7 @@ function Navigator() {
   if (!ready) {
     return (
       <SafeAreaView style={styles.loading}>
+        <Image source={icon} style={styles.loadingIcon} accessible={false} />
         <ActivityIndicator color={color.accent} />
         <Text style={typography.muted} accessibilityLiveRegion="polite">Загружаем кабинет</Text>
       </SafeAreaView>
@@ -572,6 +581,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: color.surface },
   background: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   loading: { flex: 1, backgroundColor: color.background, alignItems: 'center', justifyContent: 'center', gap: 9 },
+  loadingIcon: { width: 68, height: 68, borderRadius: 17 },
   headerBar: { backgroundColor: color.surface, borderBottomWidth: 1, borderBottomColor: color.line },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 7,

@@ -2,26 +2,28 @@
   "expo": {
     "name": "MyDoc",
     "slug": "mydoc",
-    "version": "0.6.1",
+    "version": "0.6.2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "kz.medtechhackathon.mydocdemo",
-      "buildNumber": "7"
+      "buildNumber": "8"
     },
     "android": {
       "package": "kz.medtechhackathon.mydocdemo",
-      "versionCode": 7
+      "versionCode": 8
     },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "favicon": "./assets/icon.png"
     },
     "owner": "m1rshys-team",
     "extra": {
       "eas": {
         "projectId": "26cc3131-713d-4d19-a534-e0e28fb3a3bb"
       }
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }
