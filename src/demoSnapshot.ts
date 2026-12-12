@@ -1,9 +1,9 @@
 import {
-  createDemo, patientUpdateKinds, patientUpdateLimit, slots, updateContact,
+  createDemo, doctors, overlaps, patientUpdateKinds, patientUpdateLimit, slots, updateContact,
   type DemoData, type PatientUpdate, type Protocol, type Visit,
 } from './demo.ts';
 
-const version = 2;
+const version = 3;
 const phases = ['scheduled', 'in-progress', 'completed', 'cancelled'] as const;
 
 function record(value: unknown): Record<string, unknown> {
@@ -15,37 +15,43 @@ function record(value: unknown): Record<string, unknown> {
 
 function readProtocol(input: unknown): Protocol | null {
   if (input === null) return null;
-  const { status, observation, conclusion } = record(input);
+  const { status, observation, conclusion, recommendations } = record(input);
   if (
     (status !== 'draft' && status !== 'published') ||
     typeof observation !== 'string' || observation.length > 400 ||
-    typeof conclusion !== 'string' || conclusion.length > 400
+    typeof conclusion !== 'string' || conclusion.length > 400 ||
+    (status === 'published' && (!observation.trim() || !conclusion.trim())) ||
+    (recommendations !== undefined && (typeof recommendations !== 'string' || recommendations.length > 400))
   ) throw new Error('Unexpected demo protocol');
-  return { status, observation, conclusion };
+  return { status, observation, conclusion, ...(recommendations ? { recommendations } : {}) };
 }
 
 export function encodeDemo(data: DemoData): string {
   return JSON.stringify({
     version,
     contactEmail: data.contactEmail,
+    favoriteDoctorIds: data.favoriteDoctorIds,
     visits: data.visits.map(({ id, slot, phase, protocol }) => ({ id, slotId: slot.id, phase, protocol })),
-    patientUpdates: data.patientUpdates.map(({ id, kind, visitId, slot, read }) => ({ id, kind, visitId, slotId: slot.id, read })),
+    patientUpdates: data.patientUpdates.map(({ id, kind, visitId, slot, read, doctorRead }) =>
+      ({ id, kind, visitId, slotId: slot.id, read, doctorRead })),
   });
 }
 
 export function decodeDemo(raw: string): DemoData {
   const saved = record(JSON.parse(raw));
-  if ((saved.version !== 1 && saved.version !== version) || !Array.isArray(saved.visits) || typeof saved.contactEmail !== 'string') {
+  if ((saved.version !== 1 && saved.version !== 2 && saved.version !== version) || !Array.isArray(saved.visits) || typeof saved.contactEmail !== 'string') {
     throw new Error('Unexpected demo storage version');
   }
 
   const initial = createDemo();
+  const favoriteDoctorIds = saved.version === version ? saved.favoriteDoctorIds : [];
+  if (!Array.isArray(favoriteDoctorIds) || new Set(favoriteDoctorIds).size !== favoriteDoctorIds.length ||
+      !favoriteDoctorIds.every(id => doctors.some(doctor => doctor.id === id))) throw new Error('Invalid favorite doctor');
   const profile = updateContact(initial, saved.contactEmail);
   if (!profile.ok) throw new Error('Unexpected demo contact');
   const original = initial.visits[0];
   const known = new Map([...slots, original.slot].map(slot => [slot.id, slot]));
   const ids = new Set<string>();
-  const active = new Set<string>();
   const visits: Visit[] = [];
 
   for (const value of saved.visits) {
@@ -55,13 +61,12 @@ export function decodeDemo(raw: string): DemoData {
     const protocol = readProtocol(input);
     if (
       typeof id !== 'string' || !id || ids.has(id) || !slot || !phase ||
-      (phase !== 'cancelled' && active.has(slot.id)) ||
+      (phase !== 'cancelled' && visits.some(item => item.phase !== 'cancelled' && overlaps(item.slot, slot))) ||
       (phase === 'cancelled' && protocol !== null) ||
       ((phase === 'completed') !== (protocol?.status === 'published'))
     ) throw new Error('Inconsistent demo visit');
 
     ids.add(id);
-    if (phase !== 'cancelled') active.add(slot.id);
     visits.push({ id, slot, phase, protocol, patientId: original.patientId });
   }
   const storedUpdates = saved.version === 1 ? [] : saved.patientUpdates;
@@ -73,19 +78,20 @@ export function decodeDemo(raw: string): DemoData {
   let previousId = Number.POSITIVE_INFINITY;
 
   for (const entry of storedUpdates) {
-    const { id, kind: storedKind, visitId, slotId, read } = record(entry);
+    const { id, kind: storedKind, visitId, slotId, read, doctorRead } = record(entry);
     const kind = patientUpdateKinds.find(candidate => candidate === storedKind);
     const slot = typeof slotId === 'string' ? known.get(slotId) : undefined;
     const visit = typeof visitId === 'string' ? visitsById.get(visitId) : undefined;
     if (
       typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1 || id >= previousId ||
       !kind || !slot || !visit || typeof read !== 'boolean' || slot.doctorId !== visit.slot.doctorId ||
+      (doctorRead !== undefined && typeof doctorRead !== 'boolean') ||
       (kind === 'cancelled' && (visit.phase !== 'cancelled' || slot.id !== visit.slot.id)) ||
       (kind === 'published' && (visit.protocol?.status !== 'published' || slot.id !== visit.slot.id))
     ) throw new Error('Inconsistent demo notification');
 
-    patientUpdates.push({ id, kind, visitId: visit.id, slot, read });
+    patientUpdates.push({ id, kind, visitId: visit.id, slot, read, ...(doctorRead ? { doctorRead: true } : {}) });
     previousId = id;
   }
-  return { ...profile.data, visits, patientUpdates };
+  return { ...profile.data, visits, patientUpdates, favoriteDoctorIds };
 }

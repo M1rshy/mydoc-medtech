@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import { Feather } from '@react-native-vector-icons/feather';
 import { Image, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { branches, type Role } from './demo';
 import { doctorLogins, patientLogin, type DemoLogin } from './demoAccess';
 import { useDemoWorkspace } from './DemoWorkspace';
-import { MotionSection } from './Motion';
+import { FeedbackButton, MotionSection, useReducedMotion } from './Motion';
 import { color, font } from './theme';
 import { ActionButton, Card, Choice, RoleTabs, Tag, typography } from './ui';
 
@@ -13,6 +14,9 @@ const icon = require('../assets/icon.png');
 
 export function AccessScreen() {
   const { entryRole, signIn } = useDemoWorkspace();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reduced = useReducedMotion();
+  const [reveal, setReveal] = useState(false);
   const [role, setRole] = useState<Role>(entryRole);
   const [phone, setPhone] = useState('');
   const [credential, setCredential] = useState('');
@@ -26,6 +30,7 @@ export function AccessScreen() {
     if (role === next) return;
     Keyboard.dismiss();
     setRole(next);
+    setReveal(false);
     setPhone('');
     setCredential('');
     setPicked(undefined);
@@ -35,7 +40,9 @@ export function AccessScreen() {
 
   function fill(account: DemoLogin) {
     Keyboard.dismiss();
+    setReveal(false);
     setPhone(account.phone);
+    scroll.current?.scrollTo({ y: 0, animated: !reduced });
     setCredential(account.credential);
     setPicked(account);
     setShowDoctors(false);
@@ -53,6 +60,7 @@ export function AccessScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
+        ref={scroll}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scroll}
@@ -83,6 +91,7 @@ export function AccessScreen() {
                 value={phone}
               />
               <Text style={typography.label}>{secretLabel}</Text>
+              <View style={styles.secret}>
               <TextInput
                 accessibilityLabel={secretLabel}
                 autoComplete="off"
@@ -95,10 +104,21 @@ export function AccessScreen() {
                 placeholder={isPatient ? 'Демонстрационный пароль' : 'Четыре цифры'}
                 placeholderTextColor={color.muted}
                 returnKeyType="go"
-                secureTextEntry
-                style={styles.input}
+                secureTextEntry={!reveal}
+                style={[styles.input, styles.credential]}
                 value={credential}
               />
+              <View style={styles.showButton}>
+                <FeedbackButton
+                  accessibilityRole="button"
+                  accessibilityLabel={(reveal ? 'Скрыть ' : 'Показать ') + (isPatient ? 'пароль' : 'демокод')}
+                  onPress={() => setReveal(value => !value)}
+                  style={styles.reveal}
+                >
+                  <Feather name={reveal ? 'eye-off' : 'eye'} size={19} color={color.accent} accessible={false} />
+                </FeedbackButton>
+              </View>
+              </View>
               {picked && <Text style={typography.small}>Демопрофиль · {picked.name}</Text>}
               {error && (
                 <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
@@ -148,6 +168,10 @@ const styles = StyleSheet.create({
   heroCopy: { flex: 1, gap: 3 },
   icon: { width: 57, height: 57, borderRadius: 15, flexShrink: 0 },
   form: { gap: 9 },
+  secret: { justifyContent: 'center' },
+  showButton: { position: 'absolute', right: 3 },
+  credential: { paddingRight: 51 },
+  reveal: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
   input: {
     minHeight: 48, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 13,
     borderColor: color.line, borderWidth: 1, backgroundColor: color.background,

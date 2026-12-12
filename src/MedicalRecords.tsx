@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { clinicWallet, recordClinic, recordText, type ClinicRecord } from './clinicRecords';
 import { branches, formatDate, type BranchId } from './demo';
-import { offerFile } from './Files';
+import { DownloadText } from './DownloadText';
 import { FeedbackButton, MotionSection } from './Motion';
 import { color } from './theme';
 import { ActionButton, Card, EmptyState, Tag, typography } from './ui';
@@ -67,33 +67,6 @@ export function RecordList({ records, open }: { records: readonly ClinicRecord[]
 }
 
 export function RecordDetails({ record, back }: { record: ClinicRecord; back: () => void }) {
-  const saving = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-
-  async function save() {
-    if (saving.current) return;
-    saving.current = true;
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      const result = await offerFile('mydoc-' + record.id + '.txt', recordText(record), {
-        mimeType: 'text/plain;charset=utf-8',
-        iosType: 'public.plain-text',
-        dialogTitle: 'Сохранить документ',
-      });
-      if (result === 'download') setMessage({ text: 'Загрузка файла началась.' });
-      if (result === 'unavailable') {
-        setMessage({ text: 'На этом устройстве недоступно меню сохранения.', error: true });
-      }
-    } catch {
-      setMessage({ text: 'Не удалось сохранить файл. Попробуйте ещё раз.', error: true });
-    } finally {
-      saving.current = false;
-      setBusy(false);
-    }
-  }
-
   return (
     <>
       <Text style={typography.title} accessibilityRole="header">{record.title}</Text>
@@ -107,12 +80,7 @@ export function RecordDetails({ record, back }: { record: ClinicRecord; back: ()
           </View>
         ))}
       </Card>
-      {message && (
-        <Text accessibilityLiveRegion="polite" style={[typography.small, message.error && styles.error]}>
-          {message.text}
-        </Text>
-      )}
-      <ActionButton label={busy ? 'Готовим файл' : 'Сохранить файл'} onPress={save} disabled={busy} />
+      <DownloadText filename={'mydoc-' + record.id + '.txt'} contents={recordText(record)} />
       <ActionButton label="Назад" variant="secondary" onPress={back} />
     </>
   );
@@ -132,6 +100,10 @@ export function ClinicWalletView({ back }: { back: () => void }) {
         <Card>
           <Text style={typography.label}>Бонусный баланс</Text>
           <Text style={styles.balance}>{wallet.bonusBalance.toLocaleString('ru-KZ')} баллов</Text>
+          <Text style={typography.small}>
+            {branch === 'md' ? 'До 31 декабря 2026 · до 10% стоимости приёма' : 'До 31 января 2027 · до 5% стоимости приёма'}
+          </Text>
+          <Text style={typography.small}>Пример условий филиала. Бонусы нельзя переносить между клиниками.</Text>
           {wallet.bonuses.map(bonus => (
             <View key={bonus.id} style={styles.row}>
               <View style={styles.rowDetail}>
@@ -155,6 +127,18 @@ export function ClinicWalletView({ back }: { back: () => void }) {
             <Tag tone={payment.status === 'paid' ? 'green' : 'amber'}>
               {payment.status === 'paid' ? 'Оплачено' : 'Ожидает оплаты'}
             </Tag>
+            {payment.status === 'paid' && (
+              <DownloadText
+                filename={'mydoc-' + payment.id + '.txt'}
+                label="Сохранить сведения об оплате"
+                contents={[
+                  'MyDoc · Данные демоплатежа',
+                  'Учебный пример без фискальной силы',
+                  branches.find(item => item.id === branch)?.name,
+                  payment.date, payment.service, moneyFormat.format(payment.amount), 'Оплачено в демо',
+                ].join('\n')}
+              />
+            )}
           </Card>
         ))}
       </MotionSection>
@@ -178,5 +162,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
   rowDetail: { flex: 1, gap: 2 },
   balance: { color: color.accent, fontSize: 27, fontWeight: '700' },
-  error: { color: color.danger },
 });

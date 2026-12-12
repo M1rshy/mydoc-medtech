@@ -4,8 +4,8 @@ export type BranchId = 'md' | 'md-2';
 export type ServiceId = 'therapy' | 'cardiology';
 
 export const branches = [
-  { id: 'md', name: 'MD', description: 'Основной филиал' },
-  { id: 'md-2', name: 'MD-2', description: 'Второй филиал' },
+  { id: 'md', name: 'MD', description: 'Основной филиал', address: 'Демо · ул. Примерная, 1' },
+  { id: 'md-2', name: 'MD-2', description: 'Второй филиал', address: 'Демо · ул. Примерная, 2' },
 ] as const;
 
 export const services = [
@@ -50,6 +50,13 @@ export const slots: readonly Slot[] = [
   { id: 'md2-t-17-0930', doctorId: 'volkova', date: '2026-12-17', time: '09:30' },
   { id: 'md2-t-18-1030', doctorId: 'volkova', date: '2026-12-18', time: '10:30' },
   { id: 'md2-c-18-1330', doctorId: 'akhmetov', date: '2026-12-18', time: '13:30' },
+  { id: 'md2-c-18-1450', doctorId: 'akhmetov', date: '2026-12-18', time: '14:50' },
+  { id: 'md-t-21-0900', doctorId: 'sokolova', date: '2026-12-21', time: '09:00' },
+  { id: 'md-c-21-0940', doctorId: 'omarov', date: '2026-12-21', time: '09:40' },
+  { id: 'md2-t-22-1130', doctorId: 'volkova', date: '2026-12-22', time: '11:30' },
+  { id: 'md2-c-23-1700', doctorId: 'akhmetov', date: '2026-12-23', time: '17:00' },
+  { id: 'md-t-24-1500', doctorId: 'sokolova', date: '2026-12-24', time: '15:00' },
+  { id: 'md2-t-25-1000', doctorId: 'volkova', date: '2026-12-25', time: '10:00' },
 ];
 
 type PatientId = 'demo-patient';
@@ -61,6 +68,7 @@ export const protocolTemplateName = 'Первичный приём';
 export type ProtocolFields = {
   observation: string;
   conclusion: string;
+  recommendations?: string;
 };
 
 export type Protocol = ProtocolFields & {
@@ -86,12 +94,14 @@ export type PatientUpdate = {
   visitId: string;
   slot: Slot;
   read: boolean;
+  doctorRead?: boolean;
 };
 
 export type DemoData = {
   visits: readonly Visit[];
   contactEmail: string;
   patientUpdates: readonly PatientUpdate[];
+  favoriteDoctorIds: readonly string[];
 };
 
 export type Mutation = { ok: true; data: DemoData } | { ok: false; message: string };
@@ -100,6 +110,7 @@ export function createDemo(): DemoData {
   return {
     contactEmail: '',
     patientUpdates: [],
+    favoriteDoctorIds: [],
     visits: [{
       id: pastSlot.id,
       slot: pastSlot,
@@ -154,9 +165,48 @@ export function doctorFor(slot: Slot): Doctor {
   return doctor;
 }
 
-export function availableSlots(data: DemoData, doctorId: string): Slot[] {
-  const bookedSlotIds = new Set(data.visits.filter(visit => visit.phase !== 'cancelled').map(visit => visit.slot.id));
-  return slots.filter(slot => slot.doctorId === doctorId && !bookedSlotIds.has(slot.id));
+export function durationOf(slot: Slot): number {
+  const doctor = doctorFor(slot);
+  return services.find(service => service.id === doctor.serviceId)!.durationMinutes;
+}
+
+export function appointmentPrice(doctor: Doctor): number {
+  const rates = { md: { therapy: 6500, cardiology: 7500 }, 'md-2': { therapy: 5200, cardiology: 7000 } };
+  return rates[doctor.branchId][doctor.serviceId];
+}
+
+export function visitInterval(slot: Slot) {
+  const [hour, minute] = slot.time.split(':').map(Number);
+  const start = hour * 60 + minute;
+  return { start, end: start + durationOf(slot) };
+}
+
+export function visitTime(slot: Slot): string {
+  const { end } = visitInterval(slot);
+  return slot.time + '–' + String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
+}
+
+export function overlaps(first: Slot, second: Slot): boolean {
+  if (first.date !== second.date) return false;
+  const a = visitInterval(first);
+  const b = visitInterval(second);
+  return a.start < b.end && b.start < a.end;
+}
+
+export function availableSlots(data: DemoData, doctorId: string, movingVisitId?: string): Slot[] {
+  const reserved = data.visits.filter(visit => visit.phase !== 'cancelled');
+  return slots.filter(slot => slot.doctorId === doctorId && !reserved.some(visit =>
+    visit.slot.id === slot.id || (visit.id !== movingVisitId && overlaps(visit.slot, slot))
+  )).sort(compareSlots);
+}
+
+export function toggleFavorite(data: DemoData, session: DemoSession | undefined, doctorId: string): Mutation {
+  if (session?.role !== 'patient' || !doctors.some(doctor => doctor.id === doctorId)) {
+    return { ok: false, message: 'Выберите врача в кабинете пациента.' };
+  }
+  const ids = data.favoriteDoctorIds;
+  const favoriteDoctorIds = ids.includes(doctorId) ? ids.filter(id => id !== doctorId) : [...ids, doctorId];
+  return { ok: true, data: { ...data, favoriteDoctorIds } };
 }
 
 export function earliestAvailableSlot(data: DemoData, matchingDoctors: readonly Doctor[]): Slot | undefined {
@@ -178,7 +228,7 @@ export function bookSlot(data: DemoData, role: Role, slotId: string): Mutation {
   if (role !== 'patient') return { ok: false, message: 'Этот раздел доступен пациенту.' };
 
   const slot = slots.find(candidate => candidate.id === slotId);
-  if (!slot || data.visits.some(visit => visit.slot.id === slotId && visit.phase !== 'cancelled')) {
+  if (!slot || !availableSlots(data, slot.doctorId).some(candidate => candidate.id === slotId)) {
     return { ok: false, message: 'Это время уже недоступно. Выберите другое.' };
   }
 
@@ -196,7 +246,7 @@ export function rescheduleVisit(data: DemoData, role: Role, visitId: string, slo
     return { ok: false, message: 'Перенести можно предстоящий приём.' };
   }
 
-  const slot = availableSlots(data, visit.slot.doctorId).find(candidate => candidate.id === slotId);
+  const slot = availableSlots(data, visit.slot.doctorId, visit.id).find(candidate => candidate.id === slotId);
   if (!slot) return { ok: false, message: 'Выберите другое свободное время у этого врача.' };
 
   const moved = { ...visit, slot };
@@ -246,6 +296,34 @@ export function doctorVisits(data: DemoData, session: DemoSession | undefined, b
   return doctor ? data.visits.filter(visit => visit.slot.doctorId === doctor.id) : [];
 }
 
+export function doctorBranches(session: DemoSession | undefined) {
+  if (session?.role !== 'doctor') return [];
+  const doctor = doctors.find(item => item.id === session.doctorId);
+  return branches.filter(branch => branch.id === doctor?.branchId);
+}
+
+export function scheduleUpdates(data: DemoData, session: DemoSession | undefined) {
+  const branch = doctorBranches(session)[0];
+  if (!branch) return [];
+  const visible = new Map(doctorVisits(data, session, branch.id).map(visit => [visit.id, visit]));
+  return data.patientUpdates.flatMap(update => {
+    const visit = visible.get(update.visitId);
+    if (!visit || update.kind === 'published' || update.slot.doctorId !== visit.slot.doctorId) return [];
+    return [{ id: update.id, kind: update.kind, slot: update.slot, visit, read: !!update.doctorRead }];
+  });
+}
+
+export function markScheduleRead(data: DemoData, session: DemoSession | undefined, id?: number): Mutation {
+  const allowed = new Set(scheduleUpdates(data, session).map(update => update.id));
+  if (!doctorBranches(session).length || (id !== undefined && !allowed.has(id))) {
+    return { ok: false, message: 'Уведомление недоступно.' };
+  }
+  const patientUpdates = data.patientUpdates.map(update =>
+    allowed.has(update.id) && (id === undefined || update.id === id) ? { ...update, doctorRead: true } : update
+  );
+  return { ok: true, data: { ...data, patientUpdates } };
+}
+
 export function doctorPatientHistory(
   data: DemoData, session: DemoSession | undefined, branchId: BranchId, visitId: string,
 ): Visit[] {
@@ -289,14 +367,21 @@ export function saveProtocol(
 
   const observation = fields.observation.trim();
   const conclusion = fields.conclusion.trim();
+  const recommendations = fields.recommendations?.trim();
+  if ([observation, conclusion, recommendations ?? ''].some(value => value.length > 400)) {
+    return { ok: false, message: 'В одном поле допускается до 400 символов.' };
+  }
+  if (!observation && !conclusion && !recommendations) {
+    return { ok: false, message: 'Заполните хотя бы одно поле.' };
+  }
   if (status === 'published' && (!observation || !conclusion)) {
-    return { ok: false, message: 'Перед публикацией заполните оба поля.' };
+    return { ok: false, message: 'Перед публикацией заполните ход приёма и заключение.' };
   }
 
   const updated: Visit = {
     ...visit,
     phase: status === 'published' ? 'completed' : visit.phase,
-    protocol: { status, observation, conclusion },
+    protocol: { status, observation, conclusion, ...(recommendations ? { recommendations } : {}) },
   };
   const next = { ...data, visits: data.visits.map(candidate => candidate.id === visitId ? updated : candidate) };
   return { ok: true, data: status === 'published' ? addPatientUpdate(next, 'published', updated) : next };

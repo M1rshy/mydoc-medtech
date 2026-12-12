@@ -5,28 +5,32 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { branches, doctorFor, doctors, formatVisitDate, services, upcomingVisits, visitHistory, type DemoData, type Visit } from './demo';
 import { findBookingDoctors, type BookingPreset, type ClinicScope } from './bookingCatalog';
 import { DoctorCard, SearchField } from './DiscoveryControls';
-import { FeedbackButton } from './Motion';
+import { FeedbackButton, MotionSection } from './Motion';
 import { Portrait } from './Portrait';
 import { color, font } from './theme';
 import { ActionButton, Card, EmptyState, Tag, typography } from './ui';
 
 const scopes = [{ id: 'all', name: 'Все филиалы' }, ...branches] as const;
 
-export function PatientHome({ data, visits, start, showVisits, showRecord, reschedule }: {
+export function PatientHome({ data, visits, start, showVisits, showRecord, reschedule, favorite }: {
   data: DemoData;
   visits: Visit[];
   start: (preset?: BookingPreset) => void;
   showVisits: () => void;
-  showRecord: () => void;
+  showRecord: (visitId: string) => void;
   reschedule: (visitId: string) => void;
+  favorite: (doctorId: string) => void;
 }) {
   const { width } = useWindowDimensions();
   const [scope, setScope] = useState<ClinicScope>('all');
   const [query, setQuery] = useState('');
-  const next = upcomingVisits(visits)[0];
-  const latest = visitHistory(visits)[0];
-  const matches = findBookingDoctors(scope, query);
-  const featured = next ? doctorFor(next.slot) : doctors[0];
+  const [onlySaved, setOnlySaved] = useState(false);
+  const scoped = visits.filter(visit => scope === 'all' || doctorFor(visit.slot).branchId === scope);
+  const next = upcomingVisits(scoped)[0];
+  const latest = visitHistory(scoped)[0];
+  const matching = findBookingDoctors(scope, query);
+  const matches = onlySaved ? matching.filter(doctor => data.favoriteDoctorIds.includes(doctor.id)) : matching;
+  const featured = next ? doctorFor(next.slot) : matches[0] ?? doctors.find(item => item.branchId === scope) ?? doctors[0];
   const featuredBranch = branches.find(item => item.id === featured.branchId);
   const featuredService = services.find(item => item.id === featured.serviceId);
   const book = () => start({ branchId: scope });
@@ -35,6 +39,7 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
   return (
     <>
       <SearchField value={query} change={setQuery} submit={search} />
+      {!query.trim() && <>
       <LinearGradient
         colors={[color.surface, color.accentTint, color.rose]}
         start={{ x: 0, y: 0 }}
@@ -50,9 +55,9 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
               <Tag tone="neutral">{featuredBranch?.name} · {featuredService?.name}</Tag>
             </View>
           ) : (
-            <Text style={typography.small}>Найдите свободное время в филиалах MD и MD-2.</Text>
+            <Text style={typography.small}>{featuredService?.name} · {featuredBranch?.name} · {featuredService?.durationMinutes} мин</Text>
           )}
-          <ActionButton compact label={next ? 'К приёмам' : 'Записаться на приём'} onPress={next ? showVisits : book} />
+          <ActionButton compact label={next ? 'К приёмам' : 'Записаться на приём'} onPress={next ? showVisits : () => start({ doctorId: featured.id })} />
           {next?.phase === 'scheduled' && (
             <ActionButton compact label="Перенести" variant="secondary" onPress={() => reschedule(next.id)} />
           )}
@@ -102,9 +107,10 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
         </View>
       </View>
 
+      </>}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text accessibilityRole="header" style={typography.subtitle}>Врачи клиники</Text>
+          <Text accessibilityRole="header" style={typography.subtitle}>{query.trim() ? 'Результаты поиска' : 'Врачи клиники'}</Text>
           <FeedbackButton accessibilityRole="button" style={styles.textButton} onPress={search}>
             <Text style={styles.link}>Выбрать время</Text>
           </FeedbackButton>
@@ -121,13 +127,35 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
               <Text style={[styles.chipText, scope === item.id && styles.chipActiveText]}>{item.name}</Text>
             </FeedbackButton>
           ))}
+          <FeedbackButton
+            accessibilityRole="button"
+            accessibilityState={{ selected: onlySaved }}
+            accessibilityLabel="Только избранные"
+            onPress={() => setOnlySaved(value => !value)}
+            style={[styles.chip, onlySaved && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, onlySaved && styles.chipActiveText]}>Избранные · {data.favoriteDoctorIds.length}</Text>
+          </FeedbackButton>
         </View>
+        <MotionSection key={scope + String(onlySaved)} style={styles.section}>
         {matches.length ? matches.map(doctor => (
-          <DoctorCard key={doctor.id} doctor={doctor} data={data} open={() => start({ doctorId: doctor.id })} />
-        )) : <EmptyState title="Врачи не найдены" detail="Попробуйте другое имя, специальность или филиал." />}
+          <DoctorCard
+            key={doctor.id}
+            doctor={doctor}
+            data={data}
+            open={() => start({ doctorId: doctor.id })}
+            favorite={() => favorite(doctor.id)}
+          />
+        )) : onlySaved ? (
+          <>
+            <EmptyState title="Избранных врачей здесь нет" detail="Нажмите на звезду рядом с именем врача, чтобы быстро найти его в следующий раз." />
+            <ActionButton label="Показать всех врачей" variant="secondary" onPress={() => { setOnlySaved(false); setQuery(''); setScope('all'); }} />
+          </>
+        ) : <EmptyState title="Врачи не найдены" detail="Попробуйте другое имя, специальность или филиал." />}
+        </MotionSection>
       </View>
 
-      {latest && (
+      {latest && !query.trim() && (
         <Card>
           <View style={styles.result}>
             <View style={styles.tileIcon}>
@@ -135,10 +163,10 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
             </View>
             <View style={styles.heroContent}>
               <Text style={typography.label}>Медицинские результаты</Text>
-              <Text style={typography.small}>Последнее заключение · {formatVisitDate(latest.slot)}</Text>
+              <Text style={typography.small}>{doctorFor(latest.slot).name} · {formatVisitDate(latest.slot)}</Text>
             </View>
           </View>
-          <ActionButton compact label="Открыть медкарту" variant="secondary" onPress={showRecord} />
+          <ActionButton compact label="Читать заключение" variant="secondary" onPress={() => showRecord(latest.id)} />
         </Card>
       )}
     </>

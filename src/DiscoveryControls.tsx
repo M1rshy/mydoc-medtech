@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { LinearGradient } from 'expo-linear-gradient';
-import { availableSlots, branches, earliestAvailableSlot, formatVisitDate, services, type DemoData, type Doctor } from './demo';
+import { appointmentPrice, availableSlots, branches, earliestAvailableSlot, formatVisitDate, services, type DemoData, type Doctor } from './demo';
 import { FeedbackButton } from './Motion';
 import { Portrait } from './Portrait';
 import { color, font } from './theme';
@@ -26,6 +26,11 @@ export function SearchField({ value, change, submit }: {
         returnKeyType={submit ? 'search' : 'done'}
         onSubmitEditing={submit}
       />
+      {value.length > 0 && (
+        <FeedbackButton accessibilityRole="button" accessibilityLabel="Очистить поиск" onPress={() => change('')} style={styles.clear}>
+          <Feather name="x-circle" size={18} color={color.accent} accessible={false} />
+        </FeedbackButton>
+      )}
       {submit && (
         <FeedbackButton
           accessibilityRole="button"
@@ -40,17 +45,20 @@ export function SearchField({ value, change, submit }: {
   );
 }
 
-export function DoctorCard({ doctor, data, open, selected }: {
+export function DoctorCard({ doctor, data, open, selected, favorite }: {
   doctor: Doctor;
   data: DemoData;
   open: () => void;
   selected?: boolean;
+  favorite?: () => void;
 }) {
   const branch = branches.find(item => item.id === doctor.branchId);
   const service = services.find(item => item.id === doctor.serviceId);
   const next = earliestAvailableSlot(data, [doctor]);
   const clinic = branch?.name ?? doctor.branchId;
+  const saved = data.favoriteDoctorIds.includes(doctor.id);
   return (
+    <View>
     <FeedbackButton
       accessibilityRole="button"
       accessibilityLabel={doctor.name + ', ' + clinic + ', ' + (service?.name ?? '')}
@@ -69,12 +77,27 @@ export function DoctorCard({ doctor, data, open, selected }: {
           <Text style={typography.label}>{doctor.name}</Text>
           <Text style={typography.small}>{clinic} · {service?.name} · {service?.durationMinutes} мин</Text>
           <Tag tone={next ? 'green' : 'neutral'}>
-            {next ? 'Ближайшее · ' + formatVisitDate(next) : 'Нет свободных окон'}
+            {next ? formatVisitDate(next) + ' · ' + next.time : 'Нет свободных окон'}
           </Tag>
         </View>
-        <Feather name={selected ? 'check-circle' : 'chevron-right'} size={18} color={color.accent} accessible={false} />
+        {favorite ? <View style={{ width: 26 }} /> :
+          <Feather name={selected ? 'check-circle' : 'chevron-right'} size={18} color={color.accent} accessible={false} />}
       </LinearGradient>
     </FeedbackButton>
+    {favorite && (
+      <View style={styles.favoriteCorner}>
+        <FeedbackButton
+          accessibilityRole="button"
+          accessibilityLabel={(saved ? 'Убрать из избранного · ' : 'Добавить в избранное · ') + doctor.name}
+          accessibilityState={{ selected: saved }}
+          style={[styles.favorite, saved && styles.favoriteActive]}
+          onPress={favorite}
+        >
+          <Feather name="star" size={19} color={saved ? color.white : color.accent} accessible={false} />
+        </FeedbackButton>
+      </View>
+    )}
+    </View>
   );
 }
 
@@ -98,6 +121,7 @@ export function DoctorOverview({ doctor, data }: { doctor: Doctor; data: DemoDat
           <Text style={typography.small}>{clinic?.description}</Text>
           <Text style={styles.editorial}>{doctor.name}</Text>
           {service && <Tag tone="neutral">{service.name}</Tag>}
+          <Text style={typography.label}>{appointmentPrice(doctor).toLocaleString('ru-KZ')} ₸</Text>
         </View>
         <Portrait id={doctor.id} name={doctor.name} style={styles.largePortrait} />
       </View>
@@ -114,6 +138,10 @@ export function DoctorOverview({ doctor, data }: { doctor: Doctor; data: DemoDat
 }
 
 const styles = StyleSheet.create({
+  favoriteCorner: { position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center', pointerEvents: 'box-none' },
+  favorite: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  favoriteActive: { backgroundColor: color.accent },
+  clear: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   search: {
     minHeight: 56, flexDirection: 'row', gap: 10, alignItems: 'center', paddingLeft: 15, paddingRight: 5,
     borderWidth: 1, borderColor: color.line, borderRadius: 25, backgroundColor: color.surface,

@@ -9,7 +9,7 @@ export function visitCalendarEvent(visit: Visit) {
   return {
     title: 'Демозапись MyDoc · ' + (service?.name ?? 'Приём'),
     location: branch?.name ?? doctor.branchId,
-    notes: 'Врач: ' + doctor.name,
+    notes: 'Врач: ' + doctor.name + '\n' + (branch?.address ?? '') + '\nДемонстрация. Запись в клинике не создана.',
     startDate,
     endDate,
   };

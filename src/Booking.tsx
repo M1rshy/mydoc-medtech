@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useLayoutEffect, useState, type RefObject } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { Animated, BackHandler, StyleSheet, Text, View } from 'react-native';
 import {
-  availableSlots, branches, doctorFor, doctors, earliestAvailableSlot, formatDate, formatVisitDate, services,
+  appointmentPrice, availableSlots, branches, doctorFor, doctors, earliestAvailableSlot, formatDate, formatVisitDate, services, visitTime,
   type DemoData, type ServiceId, type Slot, type Visit,
 } from './demo';
 import { BookingCalendar } from './BookingCalendar';
@@ -15,11 +16,12 @@ const stepLabels = ['Услуга и филиал', 'Врач и время', '�
 const clinicOptions = [{ id: 'all', name: 'Все филиалы' }, ...branches] as const;
 type Step = 0 | 1 | 2;
 
-export function Booking({ data, existingVisit, preset, cancel, confirm, scrollToTop }: {
+export function Booking({ data, existingVisit, preset, cancel, backRef, confirm, scrollToTop }: {
   data: DemoData;
   existingVisit?: Visit;
   preset?: BookingPreset;
   cancel: () => void;
+  backRef: RefObject<() => void>;
   confirm: (slotId: string) => void;
   scrollToTop: () => void;
 }) {
@@ -45,7 +47,7 @@ export function Booking({ data, existingVisit, preset, cancel, confirm, scrollTo
   const matchingDoctors = fit.filter(candidate => candidate.serviceId === serviceId);
   const doctor = matchingDoctors.find(candidate => candidate.id === doctorId);
   const branch = branches.find(candidate => candidate.id === doctor?.branchId);
-  const openSlots = doctor ? availableSlots(data, doctor.id) : [];
+  const openSlots = doctor ? availableSlots(data, doctor.id, existingVisit?.id) : [];
   const chosenSlot = openSlots.find(candidate => candidate.id === slotId);
   const activeDate = openSlots.some(slot => slot.date === date) ? date : openSlots[0]?.date;
   const daySlots = openSlots.filter(slot => slot.date === activeDate);
@@ -74,6 +76,22 @@ export function Booking({ data, existingVisit, preset, cancel, confirm, scrollTo
     setDate(slot.date);
     goTo(2);
   }
+
+  useLayoutEffect(() => {
+    backRef.current = back;
+    return () => { backRef.current = cancel; };
+  });
+
+  useFocusEffect(useCallback(() => {
+    if (step === entryStep) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setDirection(-1);
+      setStep(step === 2 ? 1 : 0);
+      scrollToTop();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [step, entryStep, scrollToTop]));
 
   function back() {
     if (step === 2) goTo(1);
@@ -205,7 +223,12 @@ export function Booking({ data, existingVisit, preset, cancel, confirm, scrollTo
             {existingVisit && (
               <Text style={typography.muted}>Текущее время · {formatVisitDate(existingVisit.slot)}, {existingVisit.slot.time}</Text>
             )}
-            {chosenSlot && <Text style={typography.label}>{formatVisitDate(chosenSlot)}, {chosenSlot.time}</Text>}
+            {chosenSlot && <Text style={typography.label}>{formatVisitDate(chosenSlot)}, {visitTime(chosenSlot)}</Text>}
+            <Text style={typography.muted}>{branch?.address}</Text>
+            {doctor && (
+              <Text style={typography.body}>Стоимость в демо · {appointmentPrice(doctor).toLocaleString('ru-KZ')} ₸</Text>
+            )}
+            <Text style={typography.small}>Только на этом устройстве. Запись в клинике не создаётся, оплата не списывается.</Text>
             {!chosenSlot && <Text style={typography.muted}>Время занято. Вернитесь и выберите другое.</Text>}
             <ActionButton
               label={existingVisit ? 'Подтвердить перенос' : 'Подтвердить демозапись'}

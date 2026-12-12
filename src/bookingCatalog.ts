@@ -5,11 +5,12 @@ export type BookingPreset = { branchId?: ClinicScope; query?: string; doctorId?:
 
 export function findBookingDoctors(branchId: ClinicScope, query: string) {
   const normalize = (text: string) => text.trim().toLocaleLowerCase('ru').replaceAll('ё', 'е');
-  const search = normalize(query);
+  const parts = normalize(query).split(/\s+/).filter(Boolean);
   return doctors.filter(doctor => {
     if (branchId !== 'all' && doctor.branchId !== branchId) return false;
     const specialty = services.find(service => service.id === doctor.serviceId);
-    return normalize(doctor.name).includes(search) || normalize(specialty?.name ?? '').includes(search);
+    const text = normalize([doctor.name, specialty?.name, doctor.branchId].join(' '));
+    return parts.every(part => text.includes(part));
   });
 }
 

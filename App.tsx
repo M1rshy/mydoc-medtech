@@ -26,10 +26,12 @@ import { ConclusionDetails, PatientProfile, PatientRecord, PatientVisits } from 
 import { PatientHome } from './src/PatientHome';
 import { Portrait } from './src/Portrait';
 import { PatientUpdates } from './src/PatientUpdates';
+import { ScheduleInbox } from './src/ScheduleInbox';
+import { SwipeTabs } from './src/SwipeTabs';
 import { VisitCard } from './src/VisitCard';
 import {
   bookSlot, cancelVisit, demoPatientName, doctorPatientHistory, doctors, doctorVisits, markPatientUpdatesRead, patientVisits, rescheduleVisit, saveProtocol, startVisit,
-  updateContact, type BranchId, type Mutation, type Role,
+  markScheduleRead, scheduleUpdates, toggleFavorite, updateContact, type BranchId, type Mutation, type Role,
 } from './src/demo';
 import { color, font } from './src/theme';
 import { ActionButton, EmptyState, RoleTabs, Segment, Tag, typography } from './src/ui';
@@ -47,6 +49,7 @@ type Routes = {
   RecordFile: { recordId: string; viewer: RecordViewer };
   Finance: undefined;
   PatientUpdates: undefined;
+  DoctorUpdates: undefined;
   Help: undefined;
   Protocol: { visitId: string; branchId: BranchId };
 };
@@ -125,6 +128,7 @@ function Navigator() {
             ) : (
               <>
                 <Stack.Screen name="Doctor" component={DoctorScreen} options={{ title: 'Расписание врача' }} />
+                <Stack.Screen name="DoctorUpdates" component={DoctorUpdatesScreen} options={{ title: 'Изменения расписания' }} />
                 <Stack.Screen name="Protocol" component={ProtocolScreen} options={{ title: 'Протокол приёма' }} />
               </>
             )}
@@ -168,21 +172,28 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
         unread: workspace.data.patientUpdates.filter(update => !update.read).length,
       }}
     >
+      <SwipeTabs
+        index={patientTabs.findIndex(item => item.key === tab)}
+        total={patientTabs.length}
+        select={index => choose(patientTabs[index].key)}
+      >
       <MotionSection key={tab} direction={direction} style={styles.stack}>
         {tab === 'home' && (
           <PatientHome
             data={workspace.data}
             visits={visits}
             start={book}
+            favorite={doctorId => workspace.run(data => toggleFavorite(data, workspace.session, doctorId))}
             showVisits={() => choose('visits')}
-            showRecord={() => choose('record')}
+            showRecord={visitId => navigation.push('Result', { visitId })}
             reschedule={reschedule}
           />
         )}
         {tab === 'visits' && (
           <PatientVisits
             visits={visits}
-            start={() => book()}
+            start={branchId => book({ branchId })}
+            repeat={doctorId => book({ doctorId })}
             reschedule={reschedule}
             cancel={visitId => navigation.push('CancelVisit', { visitId })}
             showResult={visitId => navigation.push('Result', { visitId })}
@@ -207,24 +218,52 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
           />
         )}
       </MotionSection>
+      </SwipeTabs>
     </Frame>
   );
 }
 
 function DoctorScreen({ navigation }: ScreenProps<'Doctor'>) {
   const { data, session } = useDemoWorkspace();
-  const [selectedBranch, setBranchId] = useState<BranchId>();
   const doctor = session?.role === 'doctor' ? doctors.find(item => item.id === session.doctorId) : undefined;
   if (!doctor) return null;
-  const branchId = selectedBranch ?? doctor.branchId;
+  const branchId = doctor.branchId;
+  const changes = scheduleUpdates(data, session);
   return (
-    <Frame role="doctor" navigation={navigation}>
+    <Frame
+      role="doctor"
+      navigation={navigation}
+      updates={{
+        open: () => navigation.push('DoctorUpdates'),
+        unread: changes.filter(item => !item.read).length,
+      }}
+    >
       <DoctorSchedule
         doctor={doctor}
         visits={doctorVisits(data, session, branchId)}
         branchId={branchId}
-        choose={setBranchId}
         open={visitId => navigation.push('Protocol', { branchId, visitId })}
+      />
+    </Frame>
+  );
+}
+
+function DoctorUpdatesScreen({ navigation }: ScreenProps<'DoctorUpdates'>) {
+  const { data, session, run } = useDemoWorkspace();
+  if (session?.role !== 'doctor') return null;
+  const doctor = doctors.find(item => item.id === session.doctorId);
+  if (!doctor) return null;
+  const markRead = (id?: number) => run(current => markScheduleRead(current, session, id));
+  return (
+    <Frame role="doctor" navigation={navigation} detail={{ title: 'Уведомления', back: navigation.goBack }}>
+      <ScheduleInbox
+        changes={scheduleUpdates(data, session)}
+        markRead={markRead}
+        open={change => {
+          if (!change.read) markRead(change.id);
+          navigation.push('Protocol', { branchId: doctor.branchId, visitId: change.visit.id });
+        }}
+        back={navigation.goBack}
       />
     </Frame>
   );
@@ -232,8 +271,10 @@ function DoctorScreen({ navigation }: ScreenProps<'Doctor'>) {
 
 function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
   const { data, run } = useDemoWorkspace();
+  const reduced = useReducedMotion();
   const scroll = useRef<Scroll>(null);
   const [notice, setNotice] = useState<Notice>();
+  const back = useRef<() => void>(navigation.goBack);
   const visitId = route.params?.visitId;
   const existing = patientVisits(data).find(visit => visit.id === visitId && visit.phase === 'scheduled');
 
@@ -241,7 +282,7 @@ function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
     const result = run(current => visitId ? rescheduleVisit(current, 'patient', visitId, slotId) : bookSlot(current, 'patient', slotId));
     if (!result.ok) {
       setNotice({ text: result.message, error: true });
-      scroll.current?.scrollTo({ y: 0, animated: true });
+      scroll.current?.scrollTo({ y: 0, animated: !reduced });
       return;
     }
     navigation.popTo('Patient', {
@@ -251,7 +292,7 @@ function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
   }
 
   return (
-    <Frame role="patient" navigation={navigation} notice={notice} scroll={scroll} detail={{ title: visitId ? 'Перенос приёма' : 'Запись на приём', back: navigation.goBack }}>
+    <Frame role="patient" navigation={navigation} notice={notice} scroll={scroll} detail={{ title: visitId ? 'Перенос приёма' : 'Запись на приём', back: () => back.current() }}>
       {visitId && !existing ? (
         <Unavailable title="Перенос недоступен" detail="Перенести можно запланированный визит." back={navigation.goBack} />
       ) : (
@@ -260,6 +301,7 @@ function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
           existingVisit={existing}
           preset={route.params?.preset}
           cancel={navigation.goBack}
+          backRef={back}
           confirm={confirm}
           scrollToTop={() => scroll.current?.scrollTo({ y: 0, animated: false })}
         />
@@ -393,15 +435,20 @@ function HelpScreen({ navigation }: ScreenProps<'Help'>) {
 function ProtocolScreen({ route, navigation }: ScreenProps<'Protocol'>) {
   const { data, run, session } = useDemoWorkspace();
   const [notice, setNotice] = useState<Notice>();
+  const reportScroll = useRef<Scroll>(null);
+  const reduced = useReducedMotion();
   const { branchId, visitId } = route.params;
   const visit = doctorVisits(data, session, branchId).find(candidate => candidate.id === visitId && candidate.phase !== 'cancelled');
 
   function report(result: Mutation, text: string) {
     setNotice(result.ok ? { text } : { text: result.message, error: true });
+    if (!result.ok || result.data.visits.find(item => item.id === visitId)?.phase === 'completed') {
+      reportScroll.current?.scrollTo({ y: 0, animated: !reduced });
+    }
   }
 
   return (
-    <Frame role="doctor" navigation={navigation} notice={notice} detail={{ title: 'Протокол приёма', back: navigation.goBack }}>
+    <Frame role="doctor" navigation={navigation} scroll={reportScroll} notice={notice} detail={{ title: 'Протокол приёма', back: navigation.goBack }}>
       {visit ? (
         <ProtocolEditor
           key={visit.id}
@@ -409,8 +456,12 @@ function ProtocolScreen({ route, navigation }: ScreenProps<'Protocol'>) {
           history={doctorPatientHistory(data, session, branchId, visitId)}
           records={doctorRecords(data, session, branchId, visitId)}
           openRecord={recordId => navigation.push('RecordFile', { recordId, viewer: { role: 'doctor', branchId, visitId } })}
-          back={navigation.goBack}
+          back={() => navigation.popTo('Doctor')}
           start={() => report(run(current => startVisit(current, session, branchId, visitId)), 'Приём начат.')}
+          autoSave={fields => {
+            const draft = run(current => saveProtocol(current, session, branchId, visitId, fields, 'draft'));
+            if (!draft.ok) setNotice({ text: draft.message, error: true });
+          }}
           save={(fields, status) => report(
             run(current => saveProtocol(current, session, branchId, visitId, fields, status)),
             status === 'draft' ? 'Черновик сохранён.' : 'Заключение опубликовано в медкарте пациента.',
@@ -515,7 +566,7 @@ function Frame({
           </View>
         )}
       </View>
-      <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <MotionSection style={styles.main} animate={Platform.OS === 'web'}>
           {storageWarning && <Text accessibilityLiveRegion="polite" style={[styles.feedback, styles.error]}>{storageWarning}</Text>}
           {notice && (

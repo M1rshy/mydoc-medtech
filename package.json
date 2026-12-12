@@ -1,6 +1,6 @@
 {
   "name": "mydoc-medtech-demo",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/manrope": "0.4.3",
@@ -34,7 +34,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --test test/demo.test.mjs test/clinicRecords.test.mjs test/visitCalendar.test.mjs",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "private": true,

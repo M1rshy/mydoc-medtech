@@ -9,6 +9,8 @@ import { Portrait } from './Portrait';
 import { patientRecords, type RecordKind } from './clinicRecords';
 import { branchOptions, FilterChoices, RecordList } from './MedicalRecords';
 import { MotionSection } from './Motion';
+import { DownloadText } from './DownloadText';
+import { publishedText } from './visitText';
 import { color } from './theme';
 import { ActionButton, Card, EmptyState, typography } from './ui';
 import { VisitCard } from './VisitCard';
@@ -19,23 +21,27 @@ export function PatientVisits({
   reschedule,
   cancel,
   showResult,
+  repeat,
 }: {
   visits: Visit[];
-  start: () => void;
+  start: (scope: RecordScope) => void;
+  repeat: (doctorId: string) => void;
   reschedule: (visitId: string) => void;
   cancel: (visitId: string) => void;
   showResult: (visitId: string) => void;
 }) {
-  const upcoming = upcomingVisits(visits);
-  const history = visitHistory(visits);
-  const cancelled = cancelledVisits(visits);
+  const [scope, setScope] = useState<RecordScope>('all');
+  const scoped = visits.filter(visit => scope === 'all' || doctorFor(visit.slot).branchId === scope);
+  const upcoming = upcomingVisits(scoped);
+  const history = visitHistory(scoped);
+  const cancelled = cancelledVisits(scoped);
 
   return (
     <>
       <View style={styles.heading}>
         <Text style={typography.title} accessibilityRole="header">Мои визиты</Text>
-        <Text style={typography.muted}>Приёмы в филиалах MD и MD-2</Text>
       </View>
+      <FilterChoices label="Филиал" options={recordScopes} selected={scope} choose={setScope} />
       <Text style={typography.subtitle} accessibilityRole="header">Предстоящие</Text>
       {upcoming.length === 0 && (
         <EmptyState title="Нет предстоящих записей" detail="Свободное время можно выбрать при записи." />
@@ -51,7 +57,7 @@ export function PatientVisits({
           )}
         </VisitCard>
       ))}
-      <ActionButton label="Новая запись" variant="secondary" onPress={start} />
+      <ActionButton label="Новая запись" variant="secondary" onPress={() => start(scope)} />
       <Text style={typography.subtitle} accessibilityRole="header">История приёмов</Text>
       {history.length === 0 && (
         <EmptyState title="Нет завершённых приёмов" detail="После визита запись появится здесь." />
@@ -59,12 +65,17 @@ export function PatientVisits({
       {history.map(visit => (
         <VisitCard key={visit.id} visit={visit} status="Завершён">
           <ActionButton label="Открыть в медкарте" variant="secondary" onPress={() => showResult(visit.id)} />
+          <ActionButton label="Записаться повторно" variant="light" onPress={() => repeat(visit.slot.doctorId)} />
         </VisitCard>
       ))}
       {cancelled.length > 0 && (
         <>
           <Text style={typography.subtitle} accessibilityRole="header">Отменённые</Text>
-          {cancelled.map(visit => <VisitCard key={visit.id} visit={visit} />)}
+          {cancelled.map(visit => (
+            <VisitCard key={visit.id} visit={visit}>
+              <ActionButton label="Выбрать другое время" variant="secondary" onPress={() => repeat(visit.slot.doctorId)} />
+            </VisitCard>
+          ))}
         </>
       )}
     </>
@@ -145,7 +156,14 @@ export function ConclusionDetails({
         <Text style={typography.body}>{protocol.observation}</Text>
         <Text style={typography.label} accessibilityRole="header">Заключение</Text>
         <Text style={typography.body}>{protocol.conclusion}</Text>
+        {protocol.recommendations && (
+          <>
+            <Text style={typography.label} accessibilityRole="header">Рекомендации</Text>
+            <Text style={typography.body}>{protocol.recommendations}</Text>
+          </>
+        )}
       </Card>
+      <DownloadText filename={'mydoc-conclusion-' + visit.id.replace(/[^a-z0-9-]/gi, '-') + '.txt'} contents={publishedText(visit)} />
       <ActionButton label="Назад" variant="secondary" onPress={back} />
     </>
   );
@@ -210,7 +228,7 @@ export function PatientProfile({
       <Card>
         <Text style={typography.label}>Данные демонстрации</Text>
         <Text style={typography.muted}>
-          {confirmReset ? 'Записи, черновики и адрес вернутся к исходному состоянию.' : 'Можно вернуть исходные записи для нового показа.'}
+          {confirmReset ? 'Записи, черновики, уведомления, избранное и адрес вернутся к исходному состоянию.' : 'Можно вернуть исходные записи для нового показа.'}
         </Text>
         {confirmReset ? (
           <>
