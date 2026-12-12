@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "MyDoc",
+    "slug": "mydoc",
+    "version": "0.6.1",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "kz.medtechhackathon.mydocdemo",
+      "buildNumber": "7"
+    },
+    "android": {
+      "package": "kz.medtechhackathon.mydocdemo",
+      "versionCode": 7
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "owner": "m1rshys-team",
+    "extra": {
+      "eas": {
+        "projectId": "26cc3131-713d-4d19-a534-e0e28fb3a3bb"
+      }
+    }
+  }
+}
