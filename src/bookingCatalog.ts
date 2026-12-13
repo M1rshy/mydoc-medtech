@@ -1,4 +1,4 @@
-import { doctors, services, type BranchId, type ServiceId } from './demo.ts';
+import { clinicOf, doctors, services, type BranchId, type ServiceId } from './demo.ts';
 
 export type ClinicScope = BranchId | 'all';
 export type BookingPreset = { branchId?: ClinicScope; query?: string; doctorId?: string; serviceId?: ServiceId };
@@ -9,7 +9,8 @@ export function findBookingDoctors(branchId: ClinicScope, query: string) {
   return doctors.filter(doctor => {
     if (branchId !== 'all' && doctor.branchId !== branchId) return false;
     const specialty = services.find(service => service.id === doctor.serviceId);
-    const text = normalize([doctor.name, specialty?.name, doctor.branchId].join(' '));
+    const place = clinicOf(doctor.branchId);
+    const text = normalize([doctor.name, specialty?.name, place.title, place.branch.description, place.branch.address, doctor.branchId].join(' '));
     return parts.every(part => text.includes(part));
   });
 }

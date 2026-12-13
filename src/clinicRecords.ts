@@ -1,4 +1,4 @@
-import { branches, doctorVisits, type BranchId, type DemoData, type DemoSession } from './demo.ts';
+import { branches, clinicOf, doctorVisits, type BranchId, type DemoData, type DemoSession } from './demo.ts';
 
 export type RecordKind = 'lab' | 'document';
 
@@ -48,6 +48,22 @@ const records: readonly ClinicRecord[] = [
       { label: 'Состояние', value: 'Консультация подтверждена в демо' },
     ],
   },
+  {
+    id: 'north-lab-001', kind: 'lab', branchId: 'north', date: '2026-12-11',
+    title: 'Результат исследования «Север»',
+    fields: [
+      { label: 'Материал', value: 'Учебный образец С-3' },
+      { label: 'Состояние', value: 'Отчёт доступен для просмотра' },
+    ],
+  },
+  {
+    id: 'north-visit-001', kind: 'document', branchId: 'north', date: '2026-12-11',
+    title: 'Справка клиники «Север»',
+    fields: [
+      { label: 'Вид документа', value: 'Подтверждение посещения' },
+      { label: 'Филиал', value: 'Центральный' },
+    ],
+  },
 ];
 
 export function patientRecords(branchId: BranchId | 'all', kind?: RecordKind): ClinicRecord[] {
@@ -67,6 +83,7 @@ export function recordText(record: ClinicRecord): string {
   return [
     'MyDoc · Демонстрационный документ',
     record.title,
+    'Клиника: ' + clinicOf(record.branchId).clinic.name,
     'Филиал: ' + recordClinic(record),
     'Дата: ' + record.date,
     '',
@@ -80,6 +97,12 @@ type Bonus = { id: string; label: string; date: string; points: number };
 type Wallet = { payments: readonly Payment[]; bonuses: readonly Bonus[] };
 
 const wallets: Record<BranchId, Wallet> = {
+  north: {
+    payments: [{ id: 'north-payment-01', service: 'Приём кардиолога', date: '2026-12-11', amount: 8200, status: 'paid' }],
+    bonuses: [
+      { id: 'north-bonus-01', label: 'За первый визит', date: '2026-12-11', points: 250 },
+    ],
+  },
   md: {
     payments: [
       { id: 'md-payment-01', service: 'Первичный приём', date: '2026-12-09', amount: 6500, status: 'paid' },

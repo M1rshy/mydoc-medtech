@@ -1,5 +1,5 @@
-import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
-import { ActivityIndicator, Animated, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Animated, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import {
   createNativeStackNavigator, type NativeStackNavigationProp, type NativeStackScreenProps,
@@ -15,13 +15,13 @@ import { PlayfairDisplay_700Bold_Italic } from '@expo-google-fonts/playfair-disp
 import { Feather } from '@react-native-vector-icons/feather';
 import { AccessScreen } from './src/AccessScreen';
 import { Booking } from './src/Booking';
-import type { BookingPreset } from './src/bookingCatalog';
+import type { BookingPreset, ClinicScope } from './src/bookingCatalog';
 import { doctorRecords, patientRecords } from './src/clinicRecords';
 import { DemoWorkspaceProvider, useDemoWorkspace } from './src/DemoWorkspace';
 import { DoctorSchedule, ProtocolEditor } from './src/Doctor';
 import { Help, type HelpDestination } from './src/Help';
-import { ClinicWalletView, RecordDetails } from './src/MedicalRecords';
-import { MotionProvider, MotionSection, useAnimatedPosition, useReducedMotion } from './src/Motion';
+import { ClinicWalletView, FilterChoices, RecordDetails } from './src/MedicalRecords';
+import { MotionProvider, MotionSection, useReducedMotion } from './src/Motion';
 import { ConclusionDetails, PatientProfile, PatientRecord, PatientVisits } from './src/Patient';
 import { PatientHome } from './src/PatientHome';
 import { Portrait } from './src/Portrait';
@@ -30,7 +30,7 @@ import { ScheduleInbox } from './src/ScheduleInbox';
 import { SwipeTabs } from './src/SwipeTabs';
 import { VisitCard } from './src/VisitCard';
 import {
-  bookSlot, cancelVisit, demoPatientName, doctorPatientHistory, doctors, doctorVisits, markPatientUpdatesRead, patientVisits, rescheduleVisit, saveProtocol, startVisit,
+  bookSlot, cancelVisit, clinicOf, demoPatientName, doctorBranches, doctorFor, doctorPatientHistory, doctors, doctorVisits, markPatientUpdatesRead, patientVisits, rescheduleVisit, saveProtocol, startVisit,
   markScheduleRead, scheduleUpdates, toggleFavorite, updateContact, type BranchId, type Mutation, type Role,
 } from './src/demo';
 import { color, font } from './src/theme';
@@ -41,13 +41,13 @@ type Notice = { text: string; error?: boolean };
 type RecordViewer = { role: 'patient' } | { role: 'doctor'; branchId: BranchId; visitId: string };
 type Routes = {
   Access: undefined;
-  Patient: { tab?: PatientTab; notice?: Notice } | undefined;
+  Patient: { tab?: PatientTab; notice?: Notice; scope?: ClinicScope } | undefined;
   Doctor: undefined;
   Booking: { visitId?: string; preset?: BookingPreset } | undefined;
   CancelVisit: { visitId: string };
   Result: { visitId: string };
   RecordFile: { recordId: string; viewer: RecordViewer };
-  Finance: undefined;
+  Finance: { branch?: BranchId } | undefined;
   PatientUpdates: undefined;
   DoctorUpdates: undefined;
   Help: undefined;
@@ -145,86 +145,119 @@ function Navigator() {
 
 function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
   const workspace = useDemoWorkspace();
-  const scroll = useRef<Scroll>(null);
-  const [direction, setDirection] = useState<-1 | 0 | 1>(0);
+  const scrolls = useRef<Partial<Record<PatientTab, Scroll | null>>>({});
   const tab = route.params?.tab ?? 'home';
+  const index = patientTabs.findIndex(item => item.key === tab);
+  const position = useRef(new Animated.Value(index)).current;
+  const scope = route.params?.scope ?? 'all';
+  const reduced = useReducedMotion();
+  const setScope = (next: ClinicScope) => navigation.setParams({ scope: next, notice: undefined });
+  const filter = { scope, setScope };
   const visits = patientVisits(workspace.data);
+  const { storageWarning } = workspace;
+  useLayoutEffect(() => {
+    if (!route.params?.notice) return;
+    const frame = requestAnimationFrame(() => scrolls.current[tab]?.scrollTo({ y: 0, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [tab, route.params?.notice]);
+
+  useLayoutEffect(() => {
+    for (const ref of Object.values(scrolls.current)) ref?.scrollTo({ y: 0, animated: false });
+  }, [scope]);
+
   const book = (preset?: BookingPreset) => navigation.push('Booking', preset ? { preset } : undefined);
   const reschedule = (visitId: string) => navigation.push('Booking', { visitId });
 
   function choose(next: PatientTab) {
-    if (next !== tab) {
-      setDirection(patientTabs.findIndex(item => item.key === next) > patientTabs.findIndex(item => item.key === tab) ? 1 : -1);
-      navigation.setParams({ tab: next, notice: undefined });
-      scroll.current?.scrollTo({ y: 0, animated: false });
-    }
+    Keyboard.dismiss();
+    if (next === tab) scrolls.current[tab]?.scrollTo({ y: 0, animated: !reduced });
+    else navigation.setParams({ tab: next, notice: undefined });
   }
 
   return (
     <Frame
       role="patient"
       navigation={navigation}
-      notice={route.params?.notice}
-      scroll={scroll}
-      footer={<PatientTabBar selected={tab} choose={choose} />}
+      paged
+      footer={<PatientTabBar selected={tab} choose={choose} position={position} />}
       updates={{
         open: () => navigation.push('PatientUpdates'),
         unread: workspace.data.patientUpdates.filter(update => !update.read).length,
       }}
     >
-      <SwipeTabs
-        index={patientTabs.findIndex(item => item.key === tab)}
-        total={patientTabs.length}
-        select={index => choose(patientTabs[index].key)}
-      >
-      <MotionSection key={tab} direction={direction} style={styles.stack}>
-        {tab === 'home' && (
-          <PatientHome
-            data={workspace.data}
-            visits={visits}
-            start={book}
-            favorite={doctorId => workspace.run(data => toggleFavorite(data, workspace.session, doctorId))}
-            showVisits={() => choose('visits')}
-            showRecord={visitId => navigation.push('Result', { visitId })}
-            reschedule={reschedule}
-          />
-        )}
-        {tab === 'visits' && (
-          <PatientVisits
-            visits={visits}
-            start={branchId => book({ branchId })}
-            repeat={doctorId => book({ doctorId })}
-            reschedule={reschedule}
-            cancel={visitId => navigation.push('CancelVisit', { visitId })}
-            showResult={visitId => navigation.push('Result', { visitId })}
-          />
-        )}
-        {tab === 'record' && (
-          <PatientRecord
-            visits={visits}
-            open={visitId => navigation.push('Result', { visitId })}
-            openRecord={recordId => navigation.push('RecordFile', { recordId, viewer: { role: 'patient' } })}
-          />
-        )}
-        {tab === 'profile' && (
-          <PatientProfile
-            contactEmail={workspace.data.contactEmail}
-            save={email => {
-              const result = workspace.run(data => updateContact(data, email));
-              return result.ok ? undefined : result.message;
-            }}
-            reset={workspace.reset}
-            openFinance={() => navigation.push('Finance')}
-          />
-        )}
-      </MotionSection>
+      <SwipeTabs index={index} position={position} select={next => choose(patientTabs[next].key)}>
+        {patientTabs.map(({ key }) => (
+          <ScrollView
+            key={key}
+            automaticallyAdjustKeyboardInsets
+            ref={node => { scrolls.current[key] = node; }}
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            scrollsToTop={tab === key}
+            directionalLockEnabled
+          >
+            <View style={styles.main}>
+              {storageWarning && <Text accessibilityLiveRegion="polite" style={[styles.feedback, styles.error]}>{storageWarning}</Text>}
+              {key === tab && route.params?.notice && (
+                <Text accessibilityLiveRegion="polite" style={[styles.feedback, route.params.notice.error && styles.error]}>
+                  {route.params.notice.text}
+                </Text>
+              )}
+              {key === 'home' && (
+                <PatientHome
+                  {...filter}
+                  data={workspace.data}
+                  visits={visits}
+                  start={book}
+                  favorite={doctorId => workspace.run(data => toggleFavorite(data, workspace.session, doctorId))}
+                  showVisits={() => choose('visits')}
+                  showRecord={visitId => navigation.push('Result', { visitId })}
+                  reschedule={reschedule}
+                />
+              )}
+              {key === 'visits' && (
+                <PatientVisits
+                  {...filter}
+                  visits={visits}
+                  start={branchId => book({ branchId })}
+                  repeat={doctorId => book({ doctorId })}
+                  reschedule={reschedule}
+                  cancel={visitId => navigation.push('CancelVisit', { visitId })}
+                  showResult={visitId => navigation.push('Result', { visitId })}
+                />
+              )}
+              {key === 'record' && (
+                <PatientRecord
+                  {...filter}
+                  visits={visits}
+                  open={visitId => navigation.push('Result', { visitId })}
+                  openRecord={recordId => navigation.push('RecordFile', { recordId, viewer: { role: 'patient' } })}
+                />
+              )}
+              {key === 'profile' && (
+                <PatientProfile
+                  contactEmail={workspace.data.contactEmail}
+                  save={email => {
+                    const result = workspace.run(data => updateContact(data, email));
+                    return result.ok ? undefined : result.message;
+                  }}
+                  reset={() => { workspace.reset(); setScope('all'); }}
+                  openFinance={() => navigation.push('Finance', { branch: scope === 'all' ? undefined : scope })}
+                />
+              )}
+            </View>
+          </ScrollView>
+        ))}
       </SwipeTabs>
     </Frame>
   );
 }
 
 function DoctorScreen({ navigation }: ScreenProps<'Doctor'>) {
-  const { data, session } = useDemoWorkspace();
+  const { data, session, changeBranch } = useDemoWorkspace();
+  const assigned = doctorBranches(session);
   const doctor = session?.role === 'doctor' ? doctors.find(item => item.id === session.doctorId) : undefined;
   if (!doctor) return null;
   const branchId = doctor.branchId;
@@ -238,6 +271,14 @@ function DoctorScreen({ navigation }: ScreenProps<'Doctor'>) {
         unread: changes.filter(item => !item.read).length,
       }}
     >
+      {assigned.length > 1 && (
+        <FilterChoices
+          label="Мои клиники"
+          options={assigned.map(item => ({ value: item.id, label: clinicOf(item.id).title }))}
+          selected={branchId}
+          choose={changeBranch}
+        />
+      )}
       <DoctorSchedule
         doctor={doctor}
         visits={doctorVisits(data, session, branchId)}
@@ -285,8 +326,12 @@ function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
       scroll.current?.scrollTo({ y: 0, animated: !reduced });
       return;
     }
+    const recorded = result.data.visits.find(item => item.slot.id === slotId && item.phase === 'scheduled');
+    const previous = navigation.getState().routes.find(item => item.name === 'Patient');
+    const priorScope = previous?.params && 'scope' in previous.params ? previous.params.scope : undefined;
     navigation.popTo('Patient', {
       tab: 'visits',
+      scope: priorScope && priorScope !== 'all' && recorded ? doctorFor(recorded.slot).branchId : 'all',
       notice: { text: visitId ? 'Приём перенесён. Новое время в списке визитов.' : 'Демозапись подтверждена.' },
     });
   }
@@ -331,7 +376,7 @@ function CancelScreen({ route, navigation }: ScreenProps<'CancelVisit'>) {
                 setNotice({ text: result.message, error: true });
                 return;
               }
-              navigation.popTo('Patient', { tab: 'visits', notice: { text: 'Запись отменена.' } });
+              navigation.popTo('Patient', { tab: 'visits', notice: { text: 'Запись отменена.' } }, { merge: true });
             }}
           />
           <ActionButton label="Оставить запись" variant="secondary" onPress={navigation.goBack} />
@@ -377,10 +422,10 @@ function RecordFileScreen({ route, navigation }: ScreenProps<'RecordFile'>) {
   );
 }
 
-function FinanceScreen({ navigation }: ScreenProps<'Finance'>) {
+function FinanceScreen({ route, navigation }: ScreenProps<'Finance'>) {
   return (
     <Frame role="patient" navigation={navigation} detail={{ title: 'Платежи и бонусы', back: navigation.goBack }}>
-      <ClinicWalletView back={navigation.goBack} />
+      <ClinicWalletView initial={route.params?.branch} back={navigation.goBack} />
     </Frame>
   );
 }
@@ -397,7 +442,7 @@ function PatientUpdatesScreen({ navigation }: ScreenProps<'PatientUpdates'>) {
           if (update.kind === 'published') {
             navigation.push('Result', { visitId: update.visitId });
           } else {
-            navigation.popTo('Patient', { tab: 'visits' });
+            navigation.popTo('Patient', { tab: 'visits', scope: doctorFor(update.slot).branchId });
           }
         }}
         back={navigation.goBack}
@@ -421,7 +466,7 @@ function HelpScreen({ navigation }: ScreenProps<'Help'>) {
         navigation.replace('Finance');
       }
     } else {
-      navigation.popTo('Patient', { tab: target });
+      navigation.popTo('Patient', { tab: target }, { merge: true });
     }
   }
 
@@ -458,6 +503,10 @@ function ProtocolScreen({ route, navigation }: ScreenProps<'Protocol'>) {
           openRecord={recordId => navigation.push('RecordFile', { recordId, viewer: { role: 'doctor', branchId, visitId } })}
           back={() => navigation.popTo('Doctor')}
           start={() => report(run(current => startVisit(current, session, branchId, visitId)), 'Приём начат.')}
+          focusReport={() => {
+            setNotice(undefined);
+            requestAnimationFrame(() => reportScroll.current?.scrollTo({ y: 0, animated: !reduced }));
+          }}
           autoSave={fields => {
             const draft = run(current => saveProtocol(current, session, branchId, visitId, fields, 'draft'));
             if (!draft.ok) setNotice({ text: draft.message, error: true });
@@ -482,6 +531,7 @@ function Frame({
   footer,
   updates,
   detail,
+  paged = false,
   showHelp = true,
   children,
 }: {
@@ -492,6 +542,7 @@ function Frame({
   footer?: ReactNode;
   updates?: { open: () => void; unread: number };
   detail?: { title: string; back: () => void };
+  paged?: boolean;
   showHelp?: boolean;
   children: ReactNode;
 }) {
@@ -566,6 +617,7 @@ function Frame({
           </View>
         )}
       </View>
+      {paged ? children : (
       <ScrollView automaticallyAdjustKeyboardInsets ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <MotionSection style={styles.main} animate={Platform.OS === 'web'}>
           {storageWarning && <Text accessibilityLiveRegion="polite" style={[styles.feedback, styles.error]}>{storageWarning}</Text>}
@@ -577,6 +629,7 @@ function Frame({
           {children}
         </MotionSection>
       </ScrollView>
+      )}
       {footer}
     </SafeAreaView>
   );
@@ -591,12 +644,10 @@ function Unavailable({ title, detail, back }: { title: string; detail: string; b
   );
 }
 
-function PatientTabBar({ selected, choose }: { selected: PatientTab; choose: (tab: PatientTab) => void }) {
+function PatientTabBar({ selected, choose, position }: { selected: PatientTab; choose: (tab: PatientTab) => void; position: Animated.Value }) {
   const [width, setWidth] = useState(0);
-  const index = patientTabs.findIndex(tab => tab.key === selected);
-  const position = useAnimatedPosition(index);
   const tabWidth = width / patientTabs.length;
-  const translateX = position.interpolate({ inputRange: [0, 1], outputRange: [0, tabWidth] });
+  const translateX = position.interpolate({ inputRange: [0, patientTabs.length - 1], outputRange: [0, tabWidth * (patientTabs.length - 1)], extrapolate: 'clamp' });
 
   return (
     <View style={styles.tabBar}>

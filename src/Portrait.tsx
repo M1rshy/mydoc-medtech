@@ -3,6 +3,7 @@ import { color, font } from './theme';
 
 const photos: Readonly<Record<string, ImageSourcePropType>> = {
   sokolova: require('../assets/portraits/sokolova.jpg'),
+  'omarov-north': require('../assets/portraits/omarov.jpg'),
   omarov: require('../assets/portraits/omarov.jpg'),
   volkova: require('../assets/portraits/volkova.jpg'),
   akhmetov: require('../assets/portraits/akhmetov.jpg'),

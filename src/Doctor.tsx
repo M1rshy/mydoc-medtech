@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { branches, demoPatientName, formatVisitDate, protocolTemplateName, services,
+import { formFor } from './protocolForm';
+import { ProtocolBody } from './ProtocolBody';
+import { AppState, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { branches, clinicOf, demoPatientName, formatVisitDate, services,
   type BranchId, type Doctor, type Protocol, type ProtocolFields, type Slot, type Visit,
 } from './demo';
 import type { ClinicRecord } from './clinicRecords';
@@ -50,7 +52,7 @@ export function DoctorSchedule({
     <>
       <View style={styles.heading}>
         <Text style={typography.title} accessibilityRole="header">Расписание врача</Text>
-        <Text style={typography.muted}>{specialty} · {homeBranch.name} · {homeBranch.description}</Text>
+        <Text style={typography.muted}>{specialty} · {clinicOf(homeBranch.id).title}</Text>
       </View>
       {orderedDates.length > 0 && (
         <View style={styles.stack}>
@@ -128,6 +130,7 @@ export function ProtocolEditor({
   start,
   save,
   autoSave,
+  focusReport,
 }: {
   visit: Visit;
   history: Visit[];
@@ -137,19 +140,24 @@ export function ProtocolEditor({
   start: () => void;
   save: (fields: ProtocolFields, status: Protocol['status']) => void;
   autoSave: (fields: ProtocolFields) => void;
+  focusReport: () => void;
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
   const [fields, setFields] = useState<ProtocolFields>(() => ({
+    reason: visit.protocol?.reason ?? '',
+    instructions: visit.protocol?.instructions ?? '',
     observation: visit.protocol?.observation ?? '',
     conclusion: visit.protocol?.conclusion ?? '',
     recommendations: visit.protocol?.recommendations ?? '',
   }));
   const [preview, setPreview] = useState(false);
-  const { observation, conclusion, recommendations } = fields;
+  const template = formFor(visit.slot);
   const published = visit.protocol?.status === 'published';
-  const ready = Boolean(observation.trim() && conclusion.trim());
-  const nonempty = Boolean(observation.trim() || conclusion.trim() || recommendations?.trim());
+  const required = template.entries.filter(row => row.required);
+  const filled = required.filter(row => fields[row.id]?.trim()).length;
+  const ready = filled === required.length;
+  const nonempty = template.entries.some(row => fields[row.id]?.trim());
   const pending = useRef<ProtocolFields | null>(null);
   const lastSave = useRef(autoSave);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -177,7 +185,7 @@ export function ProtocolEditor({
     clearPending();
     setPreview(false);
     setFields(next);
-    if (next.observation.trim() || next.conclusion.trim() || next.recommendations?.trim()) {
+    if (template.entries.some(row => next[row.id]?.trim())) {
       pending.current = next;
       timer.current = setTimeout(flush, 550);
     }
@@ -185,8 +193,10 @@ export function ProtocolEditor({
 
   function fillExample() {
     change({
-      observation: 'Демонстрационный приём завершён.',
-      conclusion: 'Пациент может открыть этот результат в своём кабинете.',
+      ...(template.entries.some(row => row.id === 'reason') ? { reason: 'Плановая демонстрационная консультация.' } : {}),
+      observation: 'На приёме обсудили результаты прошлого визита.',
+      instructions: 'В учебном примере назначений нет.',
+      conclusion: 'Консультация завершена. Копия заключения доступна в медкарте.',
       recommendations: 'При следующем визите покажите врачу результаты предыдущего приёма.',
     });
   }
@@ -197,7 +207,13 @@ export function ProtocolEditor({
     save(fields, status);
   }
 
-  const changed = observationsDiffer(fields, visit.protocol);
+  const changed = template.entries.some(row => (fields[row.id]?.trim() ?? '') !== (visit.protocol?.[row.id] ?? ''));
+  function review(next: boolean) {
+    Keyboard.dismiss();
+    flush();
+    setPreview(next);
+    focusReport();
+  }
 
   return (
     <>
@@ -208,89 +224,57 @@ export function ProtocolEditor({
       <VisitCard visit={visit} doctorView>
         {visit.phase === 'scheduled' && <ActionButton label="Начать приём" variant="secondary" onPress={start} />}
       </VisitCard>
-      <Card>
-        <Text style={typography.label}>Шаблон «{protocolTemplateName}»</Text>
-        <Tag tone={published ? 'green' : 'amber'}>
-          {published ? 'Опубликован' : changed && nonempty ? 'Сохраняем черновик…' : visit.protocol ? 'Черновик сохранён' : 'Новый протокол'}
-        </Tag>
-        <View style={styles.stack}>
-          <Text style={typography.label}>Ход приёма</Text>
-          <TextInput
-            accessibilityLabel="Ход приёма"
-            style={styles.input}
-            placeholder="Что произошло на демоприёме"
-            placeholderTextColor={color.muted}
-            value={observation}
-            editable={!published}
-            multiline
-            maxLength={400}
-            onChangeText={value => change({ ...fields, observation: value })}
-          />
-        </View>
-        <View style={styles.stack}>
-          <Text style={typography.label}>Заключение</Text>
-          <TextInput
-            accessibilityLabel="Заключение"
-            style={styles.input}
-            placeholder="Что увидит пациент"
-            placeholderTextColor={color.muted}
-            value={conclusion}
-            editable={!published}
-            multiline
-            maxLength={400}
-            onChangeText={value => change({ ...fields, conclusion: value })}
-          />
-        </View>
-        {(!published || recommendations) && (
-          <View style={styles.stack}>
-            <Text style={typography.label}>Рекомендации</Text>
-            <TextInput
-              accessibilityLabel="Рекомендации"
-              style={styles.input}
-              placeholder="Необязательное поле"
-              placeholderTextColor={color.muted}
-              value={recommendations}
-              editable={!published}
-              multiline
-              maxLength={400}
-              onChangeText={value => change({ ...fields, recommendations: value })}
-            />
-          </View>
-        )}
-        {published ? (
-          <DownloadText filename={'mydoc-conclusion-' + visit.id.replace(/[^a-z0-9-]/gi, '-') + '.txt'} contents={publishedText(visit)} />
-        ) : (
-          <View style={styles.stack}>
+      {visit.phase === 'scheduled' ? (
+        <Text style={typography.muted}>Перед началом можно посмотреть историю пациента и доступные документы.</Text>
+      ) : published && visit.protocol ? (
+        <>
+          <ActionButton label="К расписанию" onPress={back} />
+          <Card>
+            <Tag>Опубликовано</Tag>
+            <Text style={typography.subtitle}>{template.name}</Text>
+            <ProtocolBody slot={visit.slot} fields={visit.protocol} />
+            <DownloadText filename={'mydoc-conclusion-' + visit.id.replace(/[^a-z0-9-]/gi, '-') + '.txt'} contents={publishedText(visit)} />
+          </Card>
+        </>
+      ) : preview ? (
+        <MotionSection key="review" direction={1}>
+          <Card>
+            <Text style={typography.subtitle} accessibilityRole="header">Что увидит пациент</Text>
+            <ProtocolBody slot={visit.slot} fields={fields} />
+            <Text style={typography.small}>После публикации редактирование закроется.</Text>
+            <ActionButton label="Опубликовать заключение" disabled={!ready} onPress={() => submit('published')} />
+            <ActionButton label="Вернуться к редактированию" variant="secondary" onPress={() => review(false)} />
+          </Card>
+        </MotionSection>
+      ) : (
+        <MotionSection key="edit" direction={-1}>
+          <Card>
+            <Text style={typography.subtitle} accessibilityRole="header">{template.name}</Text>
+            <Tag tone="amber">
+              {changed && nonempty ? 'Сохраняем черновик…' : visit.protocol ? 'Черновик сохранён' : 'Новый протокол'}
+            </Tag>
+            <Text style={typography.small}>Заполнено обязательных полей {filled} из {required.length}. Вводите только вымышленные данные.</Text>
+            {!nonempty && <ActionButton label="Подставить демопример" variant="secondary" onPress={fillExample} />}
+            {template.entries.map(row => (
+              <View key={row.id} style={styles.stack}>
+                <View style={styles.fieldHeading}>
+                  <Text style={typography.label}>{row.label}{row.required ? ' *' : ''}</Text>
+                  <Text style={typography.small}>{fields[row.id]?.length ?? 0} / 400</Text>
+                </View>
+                <TextInput accessibilityLabel={row.label} style={styles.input} placeholder={row.hint}
+                  placeholderTextColor={color.muted} value={fields[row.id] ?? ''} multiline maxLength={400}
+                  onChangeText={value => change({ ...fields, [row.id]: value })} />
+              </View>
+            ))}
             <Text style={typography.small} accessibilityLiveRegion="polite">
               {!nonempty && visit.protocol ? 'Пустая форма не заменит сохранённый черновик.' :
-                'Черновик сохраняется автоматически на этом устройстве. Используйте только вымышленные данные.'}
+                ready ? 'Проверьте текст перед публикацией.' : 'Для публикации заполните поля со звёздочкой.'}
             </Text>
-            {!nonempty && <ActionButton label="Подставить демопример" variant="secondary" onPress={fillExample} />}
-            {!preview && (
-              <>
-                <ActionButton label="Сохранить черновик" variant="secondary" disabled={!nonempty} onPress={() => submit('draft')} />
-                <ActionButton label="Проверить заключение" disabled={!ready} onPress={() => { flush(); setPreview(true); }} />
-              </>
-            )}
-            {preview && (
-              <MotionSection style={styles.preview}>
-                <Text style={typography.subtitle} accessibilityRole="header">Что увидит пациент</Text>
-                <Text style={typography.label}>Ход приёма</Text>
-                <Text style={typography.body}>{observation.trim()}</Text>
-                <Text style={typography.label}>Заключение</Text>
-                <Text style={typography.body}>{conclusion.trim()}</Text>
-                {!!recommendations?.trim() && <>
-                  <Text style={typography.label}>Рекомендации</Text>
-                  <Text style={typography.body}>{recommendations.trim()}</Text>
-                </>}
-                <Text style={typography.small}>После публикации редактирование закроется.</Text>
-                <ActionButton label="Опубликовать заключение" disabled={!ready} onPress={() => submit('published')} />
-                <ActionButton label="Вернуться к редактированию" variant="secondary" onPress={() => setPreview(false)} />
-              </MotionSection>
-            )}
-          </View>
-        )}
-      </Card>
+            <ActionButton label="Проверить заключение" disabled={!ready} onPress={() => review(true)} />
+            <ActionButton label="Сохранить черновик" variant="secondary" disabled={!nonempty} onPress={() => submit('draft')} />
+          </Card>
+        </MotionSection>
+      )}
       <ActionButton
         label={showHistory ? 'Скрыть историю пациента' : 'История пациента'}
         variant="secondary"
@@ -303,8 +287,7 @@ export function ProtocolEditor({
           )}
           {history.map(previous => (
             <VisitCard key={previous.id} visit={previous} doctorView status="Завершён">
-              <Text style={typography.body}>{previous.protocol?.conclusion}</Text>
-              {!!previous.protocol?.recommendations && <Text style={typography.muted}>{previous.protocol.recommendations}</Text>}
+              {previous.protocol && <ProtocolBody slot={previous.slot} fields={previous.protocol} />}
             </VisitCard>
           ))}
         </MotionSection>
@@ -319,19 +302,13 @@ export function ProtocolEditor({
           <RecordList records={records} open={openRecord} />
         </MotionSection>
       )}
-      <ActionButton label="К расписанию" variant="secondary" onPress={back} />
+      {!published && <ActionButton label="К расписанию" variant="secondary" onPress={back} />}
     </>
   );
 }
 
-function observationsDiffer(fields: ProtocolFields, stored: Protocol | null): boolean {
-  return fields.observation.trim() !== (stored?.observation ?? '') ||
-    fields.conclusion.trim() !== (stored?.conclusion ?? '') ||
-    (fields.recommendations?.trim() ?? '') !== (stored?.recommendations ?? '');
-}
-
 const styles = StyleSheet.create({
-  preview: { backgroundColor: color.background, borderRadius: 16, padding: 12, gap: 8 },
+  fieldHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'space-between', flexWrap: 'wrap' },
   heading: { gap: 5 },
   stack: { gap: 8 },
   dates: { gap: 6 },

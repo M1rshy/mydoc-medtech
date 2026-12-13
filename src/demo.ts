@@ -1,20 +1,40 @@
 export type Role = 'patient' | 'doctor';
 export type DemoSession = { role: 'patient' } | { role: 'doctor'; doctorId: string };
-export type BranchId = 'md' | 'md-2';
+export type BranchId = 'md' | 'md-2' | 'north';
+export type ClinicId = 'medline' | 'north';
 export type ServiceId = 'therapy' | 'cardiology';
 
-export const branches = [
-  { id: 'md', name: 'MD', description: 'Основной филиал', address: 'Демо · ул. Примерная, 1' },
-  { id: 'md-2', name: 'MD-2', description: 'Второй филиал', address: 'Демо · ул. Примерная, 2' },
+export const clinics = [
+  { id: 'medline', name: 'Медлайн' },
+  { id: 'north', name: 'Север' },
 ] as const;
+
+export const branches = [
+  { id: 'md', clinicId: 'medline', name: 'MD', description: 'Медлайн · Основной', address: 'Демо · ул. Примерная, 1' },
+  { id: 'md-2', clinicId: 'medline', name: 'MD-2', description: 'Медлайн · Второй', address: 'Демо · ул. Примерная, 2' },
+  { id: 'north', clinicId: 'north', name: 'Север', description: 'Север · Центральный', address: 'Демо · ул. Солнечная, 3' },
+] as const;
+
+export function clinicOf(id: BranchId) {
+  const branch = branches.find(item => item.id === id);
+  const clinic = clinics.find(item => item.id === branch?.clinicId);
+  if (!branch || !clinic) throw new Error('Unknown demo clinic');
+  return { clinic, branch, title: clinic.id === 'north' ? 'Север · Центральный' : clinic.name + ' · ' + branch.name };
+}
+
+export const clinicNames = (scope: BranchId | 'all') =>
+  scope === 'all' ? 'Все клиники' : clinicOf(scope).title;
 
 export const services = [
   { id: 'therapy', name: 'Терапевт', durationMinutes: 30 },
   { id: 'cardiology', name: 'Кардиолог', durationMinutes: 40 },
 ] as const;
 
+// A doctor can have separate appointments in multiple organisations.
+// The row id identifies the assignment. principalId links it to a single login.
 export type Doctor = {
   id: string;
+  principalId?: string;
   name: string;
   branchId: BranchId;
   serviceId: ServiceId;
@@ -25,6 +45,7 @@ export const doctors: readonly Doctor[] = [
   { id: 'omarov', name: 'Данияр Омаров', branchId: 'md', serviceId: 'cardiology' },
   { id: 'volkova', name: 'Ирина Волкова', branchId: 'md-2', serviceId: 'therapy' },
   { id: 'akhmetov', name: 'Мирас Ахметов', branchId: 'md-2', serviceId: 'cardiology' },
+  { id: 'omarov-north', principalId: 'omarov', name: 'Данияр Омаров', branchId: 'north', serviceId: 'cardiology' },
 ];
 
 export type Slot = {
@@ -57,18 +78,24 @@ export const slots: readonly Slot[] = [
   { id: 'md2-c-23-1700', doctorId: 'akhmetov', date: '2026-12-23', time: '17:00' },
   { id: 'md-t-24-1500', doctorId: 'sokolova', date: '2026-12-24', time: '15:00' },
   { id: 'md2-t-25-1000', doctorId: 'volkova', date: '2026-12-25', time: '10:00' },
+  { id: 'north-c-17-1400', doctorId: 'omarov-north', date: '2026-12-17', time: '14:00' },
+  { id: 'north-c-18-1640', doctorId: 'omarov-north', date: '2026-12-18', time: '16:40' },
+  { id: 'north-c-19-1030', doctorId: 'omarov-north', date: '2026-12-19', time: '10:30' },
+  { id: 'north-c-22-1200', doctorId: 'omarov-north', date: '2026-12-22', time: '12:00' },
+  { id: 'north-c-24-1700', doctorId: 'omarov-north', date: '2026-12-24', time: '17:00' },
 ];
 
 type PatientId = 'demo-patient';
 const patientId: PatientId = 'demo-patient';
 
 export const demoPatientName = 'Алия К.';
-export const protocolTemplateName = 'Первичный приём';
 
 export type ProtocolFields = {
   observation: string;
   conclusion: string;
   recommendations?: string;
+  reason?: string;
+  instructions?: string;
 };
 
 export type Protocol = ProtocolFields & {
@@ -171,7 +198,7 @@ export function durationOf(slot: Slot): number {
 }
 
 export function appointmentPrice(doctor: Doctor): number {
-  const rates = { md: { therapy: 6500, cardiology: 7500 }, 'md-2': { therapy: 5200, cardiology: 7000 } };
+  const rates = { md: { therapy: 6500, cardiology: 7500 }, 'md-2': { therapy: 5200, cardiology: 7000 }, north: { therapy: 6100, cardiology: 8200 } };
   return rates[doctor.branchId][doctor.serviceId];
 }
 
@@ -296,14 +323,27 @@ export function doctorVisits(data: DemoData, session: DemoSession | undefined, b
   return doctor ? data.visits.filter(visit => visit.slot.doctorId === doctor.id) : [];
 }
 
-export function doctorBranches(session: DemoSession | undefined) {
+export function doctorAssignments(session: DemoSession | undefined): readonly Doctor[] {
   if (session?.role !== 'doctor') return [];
-  const doctor = doctors.find(item => item.id === session.doctorId);
-  return branches.filter(branch => branch.id === doctor?.branchId);
+  const active = doctors.find(item => item.id === session.doctorId);
+  if (!active) return [];
+  return doctors.filter(item => (item.principalId ?? item.id) === (active.principalId ?? active.id));
+}
+
+export function doctorBranches(session: DemoSession | undefined) {
+  const assigned = doctorAssignments(session);
+  return branches.filter(branch => assigned.some(row => row.branchId === branch.id));
+}
+
+export function selectDoctorBranch(session: DemoSession | undefined, branchId: BranchId): DemoSession | undefined {
+  const row = doctorAssignments(session).find(item => item.branchId === branchId);
+  return row ? { role: 'doctor', doctorId: row.id } : undefined;
 }
 
 export function scheduleUpdates(data: DemoData, session: DemoSession | undefined) {
-  const branch = doctorBranches(session)[0];
+  if (session?.role !== 'doctor') return [];
+  const active = doctors.find(item => item.id === session.doctorId);
+  const branch = doctorBranches(session).find(item => item.id === active?.branchId);
   if (!branch) return [];
   const visible = new Map(doctorVisits(data, session, branch.id).map(visit => [visit.id, visit]));
   return data.patientUpdates.flatMap(update => {
@@ -368,10 +408,15 @@ export function saveProtocol(
   const observation = fields.observation.trim();
   const conclusion = fields.conclusion.trim();
   const recommendations = fields.recommendations?.trim();
-  if ([observation, conclusion, recommendations ?? ''].some(value => value.length > 400)) {
+  const instructions = fields.instructions?.trim();
+  const reason = fields.reason?.trim();
+  if (reason && doctorFor(visit.slot).serviceId !== 'cardiology') {
+    return { ok: false, message: 'Проверьте шаблон этого приёма.' };
+  }
+  if ([observation, conclusion, recommendations, instructions, reason].some(value => value && value.length > 400)) {
     return { ok: false, message: 'В одном поле допускается до 400 символов.' };
   }
-  if (!observation && !conclusion && !recommendations) {
+  if (!observation && !conclusion && !recommendations && !reason && !instructions) {
     return { ok: false, message: 'Заполните хотя бы одно поле.' };
   }
   if (status === 'published' && (!observation || !conclusion)) {
@@ -380,8 +425,13 @@ export function saveProtocol(
 
   const updated: Visit = {
     ...visit,
-    phase: status === 'published' ? 'completed' : visit.phase,
-    protocol: { status, observation, conclusion, ...(recommendations ? { recommendations } : {}) },
+    phase: status === 'published' ? 'completed' : 'in-progress',
+    protocol: {
+      status, observation, conclusion,
+      ...(reason ? { reason } : {}),
+      ...(instructions ? { instructions } : {}),
+      ...(recommendations ? { recommendations } : {}),
+    },
   };
   const next = { ...data, visits: data.visits.map(candidate => candidate.id === visitId ? updated : candidate) };
   return { ok: true, data: status === 'published' ? addPatientUpdate(next, 'published', updated) : next };

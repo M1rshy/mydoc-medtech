@@ -1,3 +1,4 @@
+import { ProtocolBody } from './ProtocolBody';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import {
@@ -7,7 +8,8 @@ import {
 import { CalendarButton } from './CalendarButton';
 import { Portrait } from './Portrait';
 import { patientRecords, type RecordKind } from './clinicRecords';
-import { branchOptions, FilterChoices, RecordList } from './MedicalRecords';
+import { ClinicPicker, type PatientScopeProps } from './ClinicPicker';
+import { FilterChoices, RecordList } from './MedicalRecords';
 import { MotionSection } from './Motion';
 import { DownloadText } from './DownloadText';
 import { publishedText } from './visitText';
@@ -22,7 +24,9 @@ export function PatientVisits({
   cancel,
   showResult,
   repeat,
-}: {
+  scope,
+  setScope,
+}: PatientScopeProps & {
   visits: Visit[];
   start: (scope: RecordScope) => void;
   repeat: (doctorId: string) => void;
@@ -30,7 +34,6 @@ export function PatientVisits({
   cancel: (visitId: string) => void;
   showResult: (visitId: string) => void;
 }) {
-  const [scope, setScope] = useState<RecordScope>('all');
   const scoped = visits.filter(visit => scope === 'all' || doctorFor(visit.slot).branchId === scope);
   const upcoming = upcomingVisits(scoped);
   const history = visitHistory(scoped);
@@ -41,7 +44,7 @@ export function PatientVisits({
       <View style={styles.heading}>
         <Text style={typography.title} accessibilityRole="header">Мои визиты</Text>
       </View>
-      <FilterChoices label="Филиал" options={recordScopes} selected={scope} choose={setScope} />
+      <ClinicPicker scope={scope} setScope={setScope} />
       <Text style={typography.subtitle} accessibilityRole="header">Предстоящие</Text>
       {upcoming.length === 0 && (
         <EmptyState title="Нет предстоящих записей" detail="Свободное время можно выбрать при записи." />
@@ -91,22 +94,18 @@ const recordTabs: readonly { value: RecordTab; label: string }[] = [
   { value: 'document', label: 'Документы' },
 ];
 
-const recordScopes: readonly { value: RecordScope; label: string }[] = [
-  { value: 'all', label: 'Все филиалы' },
-  ...branchOptions,
-];
-
 export function PatientRecord({
   visits,
   open,
   openRecord,
-}: {
+  scope,
+  setScope,
+}: PatientScopeProps & {
   visits: Visit[];
   open: (visitId: string) => void;
   openRecord: (recordId: string) => void;
 }) {
   const [tab, setTab] = useState<RecordTab>('conclusion');
-  const [scope, setScope] = useState<RecordScope>('all');
   const [direction, setDirection] = useState<-1 | 0 | 1>(0);
   const published = visitHistory(visits).filter(visit => scope === 'all' || doctorFor(visit.slot).branchId === scope);
 
@@ -120,7 +119,7 @@ export function PatientRecord({
     <>
       <Text style={typography.title} accessibilityRole="header">Медкарта</Text>
       <FilterChoices label="Раздел" options={recordTabs} selected={tab} choose={chooseTab} />
-      <FilterChoices label="Филиал" options={recordScopes} selected={scope} choose={setScope} />
+      <ClinicPicker scope={scope} setScope={setScope} />
       <MotionSection key={tab + scope} direction={direction} style={styles.recordList}>
         {tab === 'conclusion' ? (
           published.length ? published.map(visit => (
@@ -152,16 +151,7 @@ export function ConclusionDetails({
       <Text style={typography.title} accessibilityRole="header">Заключение врача</Text>
       <VisitCard visit={visit} status="Опубликован" />
       <Card>
-        <Text style={typography.label} accessibilityRole="header">Ход приёма</Text>
-        <Text style={typography.body}>{protocol.observation}</Text>
-        <Text style={typography.label} accessibilityRole="header">Заключение</Text>
-        <Text style={typography.body}>{protocol.conclusion}</Text>
-        {protocol.recommendations && (
-          <>
-            <Text style={typography.label} accessibilityRole="header">Рекомендации</Text>
-            <Text style={typography.body}>{protocol.recommendations}</Text>
-          </>
-        )}
+        <ProtocolBody slot={visit.slot} fields={protocol} />
       </Card>
       <DownloadText filename={'mydoc-conclusion-' + visit.id.replace(/[^a-z0-9-]/gi, '-') + '.txt'} contents={publishedText(visit)} />
       <ActionButton label="Назад" variant="secondary" onPress={back} />

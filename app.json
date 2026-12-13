@@ -2,17 +2,17 @@
   "expo": {
     "name": "MyDoc",
     "slug": "mydoc",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "kz.medtechhackathon.mydocdemo",
-      "buildNumber": "10"
+      "buildNumber": "11"
     },
     "android": {
       "package": "kz.medtechhackathon.mydocdemo",
-      "versionCode": 10
+      "versionCode": 11
     },
     "web": {
       "bundler": "metro",

@@ -200,7 +200,9 @@ test('demo login validates credentials and keeps patient and doctor identities s
   assert.deepEqual(findDemoSession('doctor', profile.phone, profile.credential), md2Doctor);
   assert.equal(findDemoSession('patient', profile.phone, profile.credential), undefined);
   assert.equal(findDemoSession('doctor', profile.phone, doctorLogins[0].credential), undefined);
-  assert.equal(new Set(doctorLogins.map(account => account.phone)).size, doctors.length);
+  assert.equal(new Set(doctorLogins.map(account => account.phone)).size, new Set(doctors.map(d => d.principalId ?? d.id)).size);
+  assert.equal(doctorLogins.length, 4);
+  assert.equal(doctorLogins.some(account => account.doctor.principalId), false);
 });
 
 test('an MD-2 doctor can publish for an assigned visit and read only local patient history', () => {

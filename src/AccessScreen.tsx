@@ -3,7 +3,7 @@ import { Feather } from '@react-native-vector-icons/feather';
 import { Image, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { branches, type Role } from './demo';
+import { doctorBranches, type Role } from './demo';
 import { doctorLogins, patientLogin, type DemoLogin } from './demoAccess';
 import { useDemoWorkspace } from './DemoWorkspace';
 import { FeedbackButton, MotionSection, useReducedMotion } from './Motion';
@@ -13,7 +13,7 @@ import { ActionButton, Card, Choice, RoleTabs, Tag, typography } from './ui';
 const icon = require('../assets/icon.png');
 
 export function AccessScreen() {
-  const { entryRole, signIn } = useDemoWorkspace();
+  const { entryRole, signIn, expired } = useDemoWorkspace();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const reduced = useReducedMotion();
   const [reveal, setReveal] = useState(false);
@@ -74,6 +74,7 @@ export function AccessScreen() {
               <Text style={typography.small}>Доступ на вымышленных данных</Text>
             </View>
           </LinearGradient>
+          {expired && <Text accessibilityRole="alert" style={typography.muted}>Сеанс завершён. Войдите ещё раз, чтобы продолжить.</Text>}
           <RoleTabs role={role} choose={changeRole} />
           <MotionSection key={role} style={styles.form} direction={isPatient ? -1 : 1}>
             <Card>
@@ -101,7 +102,7 @@ export function AccessScreen() {
                 maxLength={24}
                 onChangeText={value => { setCredential(value); setError(false); }}
                 onSubmitEditing={enter}
-                placeholder={isPatient ? 'Демонстрационный пароль' : 'Четыре цифры'}
+                placeholder={isPatient ? 'Демопароль' : 'Четыре цифры'}
                 placeholderTextColor={color.muted}
                 returnKeyType="go"
                 secureTextEntry={!reveal}
@@ -143,7 +144,7 @@ export function AccessScreen() {
                   <Choice
                     key={account.doctor.id}
                     title={account.name}
-                    detail={branches.find(branch => branch.id === account.doctor.branchId)?.name}
+                    detail={doctorBranches(account.session).map(branch => branch.name).join(' и ')}
                     selected={picked === account}
                     onPress={() => fill(account)}
                   />

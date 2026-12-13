@@ -16,7 +16,7 @@ export const patientLogin: DemoLogin<{ role: 'patient' }> = {
 
 type DoctorLogin = DemoLogin<{ role: 'doctor'; doctorId: string }> & { doctor: Doctor };
 
-export const doctorLogins: readonly DoctorLogin[] = doctors.map<DoctorLogin>((doctor, index) => ({
+export const doctorLogins: readonly DoctorLogin[] = doctors.filter(doctor => !doctor.principalId).map<DoctorLogin>((doctor, index) => ({
   name: doctor.name,
   phone: '+7 000 000-00-' + String(11 + index),
   credential: String(7101 + index),

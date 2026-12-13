@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { clinicWallet, recordClinic, recordText, type ClinicRecord } from './clinicRecords';
-import { branches, formatDate, type BranchId } from './demo';
+import { clinicWallet, recordText, type ClinicRecord } from './clinicRecords';
+import { branches, clinicOf, formatDate, type BranchId } from './demo';
 import { DownloadText } from './DownloadText';
 import { FeedbackButton, MotionSection } from './Motion';
 import { color } from './theme';
@@ -58,7 +58,7 @@ export function RecordList({ records, open }: { records: readonly ClinicRecord[]
       {records.map(record => (
         <Card key={record.id}>
           <Text style={typography.label}>{record.title}</Text>
-          <Text style={typography.muted}>{recordClinic(record)} · {formatDate(record.date)}</Text>
+          <Text style={typography.muted}>{clinicOf(record.branchId).title} · {formatDate(record.date)}</Text>
           <ActionButton label="Открыть файл" variant="secondary" onPress={() => open(record.id)} />
         </Card>
       ))}
@@ -70,7 +70,7 @@ export function RecordDetails({ record, back }: { record: ClinicRecord; back: ()
   return (
     <>
       <Text style={typography.title} accessibilityRole="header">{record.title}</Text>
-      <Text style={typography.muted}>{recordClinic(record)} · {formatDate(record.date)}</Text>
+      <Text style={typography.muted}>{clinicOf(record.branchId).title} · {formatDate(record.date)}</Text>
       <Card>
         <Tag tone="amber">Демонстрационный документ</Tag>
         {record.fields.map(field => (
@@ -88,20 +88,21 @@ export function RecordDetails({ record, back }: { record: ClinicRecord; back: ()
 
 const moneyFormat = new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT', maximumFractionDigits: 0 });
 
-export function ClinicWalletView({ back }: { back: () => void }) {
-  const [branch, setBranch] = useState<BranchId>('md');
+export function ClinicWalletView({ initial, back }: { initial?: BranchId; back: () => void }) {
+  const [branch, setBranch] = useState<BranchId>(initial ?? 'md');
   const wallet = clinicWallet(branch);
 
   return (
     <>
       <Text style={typography.title} accessibilityRole="header">Платежи и бонусы</Text>
-      <FilterChoices label="Филиал" options={branchOptions} selected={branch} choose={setBranch} />
+      <FilterChoices label="Клиника и филиал" options={branchOptions} selected={branch} choose={setBranch} />
       <MotionSection key={branch} style={styles.list}>
         <Card>
-          <Text style={typography.label}>Бонусный баланс</Text>
+          <Text style={typography.label}>{clinicOf(branch).title}</Text>
+          <Text style={typography.muted}>Бонусный баланс</Text>
           <Text style={styles.balance}>{wallet.bonusBalance.toLocaleString('ru-KZ')} баллов</Text>
           <Text style={typography.small}>
-            {branch === 'md' ? 'До 31 декабря 2026 · до 10% стоимости приёма' : 'До 31 января 2027 · до 5% стоимости приёма'}
+            {branch === 'north' ? 'До 28 февраля 2027 · до 7% стоимости приёма' : branch === 'md' ? 'До 31 декабря 2026 · до 10% стоимости приёма' : 'До 31 января 2027 · до 5% стоимости приёма'}
           </Text>
           <Text style={typography.small}>Пример условий филиала. Бонусы нельзя переносить между клиниками.</Text>
           {wallet.bonuses.map(bonus => (
@@ -134,7 +135,7 @@ export function ClinicWalletView({ back }: { back: () => void }) {
                 contents={[
                   'MyDoc · Данные демоплатежа',
                   'Учебный пример без фискальной силы',
-                  branches.find(item => item.id === branch)?.name,
+                  clinicOf(branch).title,
                   payment.date, payment.service, moneyFormat.format(payment.amount), 'Оплачено в демо',
                 ].join('\n')}
               />

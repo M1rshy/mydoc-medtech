@@ -17,3 +17,18 @@ test('calendar export preserves clinic time, duration, and location', () => {
   assert.match(file, /\r\nLOCATION:MD-2\r\n/);
   assert.ok(file.endsWith('END:VCALENDAR\r\n'));
 });
+
+test('calendar reminders are optional, neutral and omit past triggers', () => {
+  const visit = patientVisits(bookSlot(createDemo(), 'patient', 'north-c-17-1400').data)[0];
+  const start = new Date('2026-12-13T00:00:00Z');
+  const exportText = visitCalendarFile(visit, start, true);
+  assert.ok(exportText.includes('TRIGGER:-PT48H'));
+  assert.ok(exportText.includes('TRIGGER:-PT2H'));
+  assert.equal((exportText.match(/BEGIN:VALARM/g) ?? []).length, 2);
+  assert.ok(!exportText.split('BEGIN:VALARM')[1].includes('Омаров'));
+  assert.ok(exportText.split('\r\n').every(s => Buffer.byteLength(s) <= 75));
+  assert.deepEqual(visitCalendarEvent(visit, true, start).alarms.map(r => r.relativeOffset), [-2880, -120]);
+  assert.deepEqual(visitCalendarEvent(visit, true, new Date('2026-12-16T18:00:00Z')).alarms.map(r => r.relativeOffset), [-120]);
+  assert.deepEqual(visitCalendarEvent(visit, true, new Date('2026-12-17T07:00:00Z')).alarms, []);
+  assert.equal(visitCalendarFile(visit, start).includes('BEGIN:VALARM'), false);
+});

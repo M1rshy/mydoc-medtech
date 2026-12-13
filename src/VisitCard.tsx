@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { branches, demoPatientName, doctorFor, formatVisitDate, services, visitTime, type Visit } from './demo';
+import { appointmentPrice, branches, clinicOf, demoPatientName, doctorFor, formatVisitDate, services, visitTime, type Visit } from './demo';
 import { Card, Tag, typography } from './ui';
 import { Portrait } from './Portrait';
 import { color } from './theme';
@@ -32,12 +32,13 @@ export function VisitCard({
         <Portrait id={doctorView ? 'patient' : doctor.id} name={doctorView ? demoPatientName : doctor.name} style={styles.avatar} />
         <View style={styles.copy}>
           <Text style={typography.label}>{doctorView ? demoPatientName : doctor.name}</Text>
-          <Text style={typography.small}>{branch?.name} · {service?.name} · {service?.durationMinutes} мин</Text>
+          <Text style={typography.small}>{clinicOf(doctor.branchId).title}</Text>
+          <Text style={typography.small}>{service?.name} · {service?.durationMinutes} мин</Text>
         </View>
         <Tag tone={visit.phase === 'cancelled' ? 'neutral' : status === 'Черновик' || visit.phase === 'in-progress' ? 'amber' : 'green'}>{status}</Tag>
       </View>
       <Text style={[typography.label, styles.date]}>{formatVisitDate(visit.slot)}, {visitTime(visit.slot)}</Text>
-      {!doctorView && visit.phase === 'scheduled' && <Text style={typography.small}>{branch?.address}</Text>}
+      {!doctorView && visit.phase === 'scheduled' && <Text style={typography.small}>{branch?.address} · {appointmentPrice(doctor).toLocaleString('ru-KZ')} ₸</Text>}
       {children}
     </Card>
   );

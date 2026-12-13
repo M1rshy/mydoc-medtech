@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Feather } from '@react-native-vector-icons/feather';
 import { LinearGradient } from 'expo-linear-gradient';
-import { appointmentPrice, availableSlots, branches, earliestAvailableSlot, formatVisitDate, services, type DemoData, type Doctor } from './demo';
+import { appointmentPrice, availableSlots, branches, clinicOf, earliestAvailableSlot, formatVisitDate, services, type DemoData, type Doctor } from './demo';
 import { FeedbackButton } from './Motion';
 import { Portrait } from './Portrait';
 import { color, font } from './theme';
@@ -17,7 +17,7 @@ export function SearchField({ value, change, submit }: {
       <Feather name="search" size={19} color={color.muted} accessible={false} />
       <TextInput
         accessibilityLabel="Поиск врача или услуги"
-        placeholder="Поиск врача или услуги…"
+        placeholder="Врач, услуга, клиника…"
         placeholderTextColor={color.muted}
         style={styles.input}
         value={value}
@@ -75,7 +75,8 @@ export function DoctorCard({ doctor, data, open, selected, favorite }: {
         <Portrait id={doctor.id} name={doctor.name} style={styles.thumb} />
         <View style={styles.copy}>
           <Text style={typography.label}>{doctor.name}</Text>
-          <Text style={typography.small}>{clinic} · {service?.name} · {service?.durationMinutes} мин</Text>
+          <Text style={typography.small}>{clinicOf(doctor.branchId).title}</Text>
+          <Text style={typography.small}>{service?.name} · {appointmentPrice(doctor).toLocaleString('ru-KZ')} ₸</Text>
           <Tag tone={next ? 'green' : 'neutral'}>
             {next ? formatVisitDate(next) + ' · ' + next.time : 'Нет свободных окон'}
           </Tag>
@@ -88,7 +89,7 @@ export function DoctorCard({ doctor, data, open, selected, favorite }: {
       <View style={styles.favoriteCorner}>
         <FeedbackButton
           accessibilityRole="button"
-          accessibilityLabel={(saved ? 'Убрать из избранного · ' : 'Добавить в избранное · ') + doctor.name}
+          accessibilityLabel={(saved ? 'Убрать из избранного · ' : 'Добавить в избранное · ') + doctor.name + ' · ' + clinic}
           accessibilityState={{ selected: saved }}
           style={[styles.favorite, saved && styles.favoriteActive]}
           onPress={favorite}

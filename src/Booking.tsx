@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useState, type RefObject } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Animated, BackHandler, StyleSheet, Text, View } from 'react-native';
 import {
-  appointmentPrice, availableSlots, branches, doctorFor, doctors, earliestAvailableSlot, formatDate, formatVisitDate, services, visitTime,
+  appointmentPrice, availableSlots, branches, clinicOf, doctorFor, doctors, earliestAvailableSlot, formatDate, formatVisitDate, services, visitTime,
   type DemoData, type ServiceId, type Slot, type Visit,
 } from './demo';
 import { BookingCalendar } from './BookingCalendar';
@@ -13,7 +13,7 @@ import { color } from './theme';
 import { ActionButton, Card, Choice, EmptyState, typography } from './ui';
 
 const stepLabels = ['Услуга и филиал', 'Врач и время', 'Подтверждение'] as const;
-const clinicOptions = [{ id: 'all', name: 'Все филиалы' }, ...branches] as const;
+const clinicOptions = [{ id: 'all', name: 'Все клиники' }, ...branches] as const;
 type Step = 0 | 1 | 2;
 
 export function Booking({ data, existingVisit, preset, cancel, backRef, confirm, scrollToTop }: {
@@ -112,12 +112,12 @@ export function Booking({ data, existingVisit, preset, cancel, backRef, confirm,
           <>
             <SearchField value={query} change={value => { setQuery(value); setServiceId(null); }} />
             <View style={styles.group}>
-              <Text style={typography.subtitle} accessibilityRole="header">Филиал</Text>
+              <Text style={typography.subtitle} accessibilityRole="header">Клиника и филиал</Text>
               <View style={styles.times}>
                 {clinicOptions.map(clinic => (
                   <Selection
                     key={clinic.id}
-                    label={clinic.name}
+                    label={clinic.id === 'all' ? clinic.name : clinicOf(clinic.id).title}
                     selected={branchId === clinic.id}
                     choose={() => { setBranchId(clinic.id); setServiceId(null); }}
                   />
@@ -196,12 +196,13 @@ export function Booking({ data, existingVisit, preset, cancel, backRef, confirm,
               <View style={styles.nearest}>
                 <Text style={typography.label}>Ближайшее свободное время</Text>
                 <Text style={typography.body}>{formatVisitDate(nearest)}, {nearest.time} · {doctorFor(nearest).name}</Text>
+                <Text style={typography.small}>{clinicOf(doctorFor(nearest).branchId).title} · {appointmentPrice(doctorFor(nearest)).toLocaleString('ru-KZ')} ₸</Text>
                 <ActionButton compact variant="secondary" label="Выбрать ближайшее время" onPress={() => pickNearest(nearest)} />
               </View>
             )}
             {!existingVisit && matchingDoctors.length > 1 && (
               <View style={styles.group}>
-                <Text style={typography.subtitle} accessibilityRole="header">Другие врачи</Text>
+                <Text style={typography.subtitle} accessibilityRole="header">Врачи и клиники</Text>
                 {matchingDoctors.map(candidate => (
                   <DoctorCard
                     key={candidate.id}
@@ -218,7 +219,7 @@ export function Booking({ data, existingVisit, preset, cancel, backRef, confirm,
 
         {step === 2 && (
           <Card>
-            <Text style={typography.subtitle}>{service?.name} · {branch?.name}</Text>
+            <Text style={typography.subtitle}>{service?.name} · {doctor && clinicOf(doctor.branchId).title}</Text>
             <Text style={typography.body}>{doctor?.name} · {service?.durationMinutes} мин</Text>
             {existingVisit && (
               <Text style={typography.muted}>Текущее время · {formatVisitDate(existingVisit.slot)}, {existingVisit.slot.time}</Text>

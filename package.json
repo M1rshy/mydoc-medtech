@@ -1,6 +1,6 @@
 {
   "name": "mydoc-medtech-demo",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/manrope": "0.4.3",
@@ -31,6 +31,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "lan": "expo start --go --lan",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",

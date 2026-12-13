@@ -11,7 +11,7 @@ test('the patient can filter reports by both clinic and type', () => {
   assert.equal(labA[0].branchId, 'md');
   assert.equal(labB[0].branchId, 'md-2');
   assert.notEqual(labA[0].id, labB[0].id);
-  assert.equal(patientRecords('all', 'document').length, 2);
+  assert.deepEqual(patientRecords('all', 'document').map(item => item.branchId), ['md', 'md-2', 'north']);
   assert.match(recordText(labB[0]), /Филиал: MD-2/);
   assert.match(recordText(labB[0]), /Демонстрационный документ/);
 });

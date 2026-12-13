@@ -1,5 +1,5 @@
 import {
-  createDemo, doctors, overlaps, patientUpdateKinds, patientUpdateLimit, slots, updateContact,
+  createDemo, doctorFor, doctors, overlaps, patientUpdateKinds, patientUpdateLimit, slots, updateContact,
   type DemoData, type PatientUpdate, type Protocol, type Visit,
 } from './demo.ts';
 
@@ -15,15 +15,17 @@ function record(value: unknown): Record<string, unknown> {
 
 function readProtocol(input: unknown): Protocol | null {
   if (input === null) return null;
-  const { status, observation, conclusion, recommendations } = record(input);
+  const { status, observation, conclusion, recommendations, reason, instructions } = record(input);
   if (
     (status !== 'draft' && status !== 'published') ||
     typeof observation !== 'string' || observation.length > 400 ||
     typeof conclusion !== 'string' || conclusion.length > 400 ||
     (status === 'published' && (!observation.trim() || !conclusion.trim())) ||
+    (reason !== undefined && (typeof reason !== 'string' || reason.length > 400)) ||
+    (instructions !== undefined && (typeof instructions !== 'string' || instructions.length > 400)) ||
     (recommendations !== undefined && (typeof recommendations !== 'string' || recommendations.length > 400))
   ) throw new Error('Unexpected demo protocol');
-  return { status, observation, conclusion, ...(recommendations ? { recommendations } : {}) };
+  return { status, observation, conclusion, ...(reason ? { reason } : {}), ...(instructions ? { instructions } : {}), ...(recommendations ? { recommendations } : {}) };
 }
 
 export function encodeDemo(data: DemoData): string {
@@ -62,12 +64,15 @@ export function decodeDemo(raw: string): DemoData {
     if (
       typeof id !== 'string' || !id || ids.has(id) || !slot || !phase ||
       (phase !== 'cancelled' && visits.some(item => item.phase !== 'cancelled' && overlaps(item.slot, slot))) ||
+      (protocol?.reason && doctorFor(slot).serviceId !== 'cardiology') ||
       (phase === 'cancelled' && protocol !== null) ||
       ((phase === 'completed') !== (protocol?.status === 'published'))
     ) throw new Error('Inconsistent demo visit');
 
     ids.add(id);
-    visits.push({ id, slot, phase, protocol, patientId: original.patientId });
+    // Older builds could keep a partially filled protocol on a scheduled visit.
+    const safePhase = phase === 'scheduled' && protocol?.status === 'draft' ? 'in-progress' : phase;
+    visits.push({ id, slot, phase: safePhase, protocol, patientId: original.patientId });
   }
   const storedUpdates = saved.version === 1 ? [] : saved.patientUpdates;
   if (!Array.isArray(storedUpdates) || storedUpdates.length > patientUpdateLimit) {
