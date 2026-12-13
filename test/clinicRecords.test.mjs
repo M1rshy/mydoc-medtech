@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bookSlot, cancelVisit, createDemo } from '../src/demo.ts';
-import { clinicWallet, doctorRecords, patientRecords, recordText } from '../src/clinicRecords.ts';
+import { clinicWallet, doctorRecords, patientRecords, recordText, linkedRecords } from '../src/clinicRecords.ts';
 
 test('the patient can filter reports by both clinic and type', () => {
   const labA = patientRecords('md', 'lab');
@@ -19,12 +19,12 @@ test('the patient can filter reports by both clinic and type', () => {
 test('a doctor can open a patient report only in an authorized active encounter', () => {
   const mdDoctor = { role: 'doctor', doctorId: 'sokolova' };
   const initial = createDemo();
-  assert.equal(doctorRecords(initial, mdDoctor, 'md', 'visit-previous').length, 2);
+  assert.equal(doctorRecords(initial, mdDoctor, 'md', 'visit-previous').length, 3);
   assert.deepEqual(doctorRecords(initial, mdDoctor, 'md-2', 'visit-previous'), []);
   assert.deepEqual(doctorRecords(initial, mdDoctor, 'md', 'unknown'), []);
   const booked = bookSlot(initial, 'patient', 'md-t-17-1000');
   assert.equal(booked.ok, true);
-  assert.equal(doctorRecords(booked.data, mdDoctor, 'md', 'md-t-17-1000').length, 2);
+  assert.equal(doctorRecords(booked.data, mdDoctor, 'md', 'md-t-17-1000').length, 3);
   const cancelled = cancelVisit(booked.data, 'patient', 'md-t-17-1000');
   assert.equal(cancelled.ok, true);
   assert.deepEqual(doctorRecords(cancelled.data, mdDoctor, 'md', 'md-t-17-1000'), []);
@@ -46,4 +46,21 @@ test('switching the clinic keeps payment rows and bonuses separate', () => {
   assert.equal(md2.bonusBalance, 400);
   assert.deepEqual(md.payments.map(row => row.id), ['md-payment-01', 'md-payment-02']);
   assert.deepEqual(md2.payments.map(row => row.id), ['md2-payment-01']);
+});
+
+test('only the assigned visit and clinic can expose the two demo attachments',()=>{
+  const initial=createDemo();
+  const visit=initial.visits[0];
+  const doctor={role:'doctor',doctorId:'sokolova'};
+  const md=patientRecords('md','media');
+  assert.equal(md.length,1);
+  assert.equal(md[0].id,'md-study-001');
+  assert.deepEqual(patientRecords('north','media'),[]);
+  assert.deepEqual(patientRecords('md-2','media'),[]);
+  assert.deepEqual(linkedRecords(visit).map(r=>r.id),['md-lab-001','md-visit-001','md-study-001']);
+  assert.deepEqual(linkedRecords({...visit,id:'unrelated'}),[]);
+  assert.deepEqual(linkedRecords({...visit,phase:'cancelled'}),[]);
+  assert.deepEqual(linkedRecords({...visit,slot:{...visit.slot,doctorId:'omarov-north'}}),[]);
+  assert.equal(doctorRecords(initial,doctor,'md',visit.id).some(r=>r.kind==='media'),true);
+  assert.deepEqual(doctorRecords(initial,{role:'doctor',doctorId:'omarov-north'},'md',visit.id),[]);
 });

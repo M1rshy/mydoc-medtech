@@ -11,9 +11,11 @@ import { Portrait } from './Portrait';
 import { color, font } from './theme';
 import { ActionButton, Card, EmptyState, Tag, typography } from './ui';
 
-export function PatientHome({ data, visits, start, showVisits, showRecord, reschedule, favorite, scope, setScope }: PatientScopeProps & {
+export function PatientHome({ data, visits, start, openStand, connected, showVisits, showRecord, reschedule, favorite, scope, setScope }: PatientScopeProps & {
   data: DemoData;
   visits: Visit[];
+  openStand: () => void;
+  connected: boolean;
   start: (preset?: BookingPreset) => void;
   showVisits: () => void;
   showRecord: (visitId: string) => void;
@@ -69,6 +71,15 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
         <Portrait id={featured.id} name={featured.name} style={[styles.heroPortrait, width < 365 && styles.narrowPortrait]} />
       </LinearGradient>
       </MotionSection>
+
+      <FeedbackButton accessibilityRole="button" accessibilityLabel="Расписание MyDoc" style={styles.stand} onPress={openStand}>
+        <Feather name="radio" size={20} color={color.accent} accessible={false}/>
+        <View style={{flex:1,gap:2}}>
+          <Text style={typography.label}>Расписание MyDoc</Text>
+          <Text style={typography.small}>{connected?'Открыть филиалы стенда':'Подключить тестовый API по QR'}</Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={color.muted} accessible={false}/>
+      </FeedbackButton>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -152,6 +163,7 @@ export function PatientHome({ data, visits, start, showVisits, showRecord, resch
 }
 
 const styles = StyleSheet.create({
+  stand:{flexDirection:'row',alignItems:'center',gap:12,minHeight:64,borderRadius:18,paddingHorizontal:15,paddingVertical:10,backgroundColor:color.surface,borderWidth:1,borderColor:color.line},
   hero: {
     flexDirection: 'row', alignItems: 'center', gap: 11, padding: 15, borderRadius: 25,
     borderColor: color.line, borderWidth: 1, boxShadow: '0 8px 24px rgba(117, 73, 87, 0.08)',

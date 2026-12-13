@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDemoWorkspace } from './DemoWorkspace';
 import { formFor } from './protocolForm';
 import { ProtocolBody } from './ProtocolBody';
 import { AppState, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -142,6 +143,7 @@ export function ProtocolEditor({
   autoSave: (fields: ProtocolFields) => void;
   focusReport: () => void;
 }) {
+  const { mode,saveStatus }=useDemoWorkspace();
   const [showHistory, setShowHistory] = useState(false);
   const [showRecords, setShowRecords] = useState(false);
   const [fields, setFields] = useState<ProtocolFields>(() => ({
@@ -251,7 +253,8 @@ export function ProtocolEditor({
           <Card>
             <Text style={typography.subtitle} accessibilityRole="header">{template.name}</Text>
             <Tag tone="amber">
-              {changed && nonempty ? 'Сохраняем черновик…' : visit.protocol ? 'Черновик сохранён' : 'Новый протокол'}
+              {mode==='temporary'?'Временный черновик':saveStatus==='failed'?'На устройстве не сохранено':
+                (changed && nonempty)||saveStatus==='writing' ? 'Сохраняем черновик…' : visit.protocol ? 'Черновик сохранён' : 'Новый протокол'}
             </Tag>
             <Text style={typography.small}>Заполнено обязательных полей {filled} из {required.length}. Вводите только вымышленные данные.</Text>
             {!nonempty && <ActionButton label="Подставить демопример" variant="secondary" onPress={fillExample} />}

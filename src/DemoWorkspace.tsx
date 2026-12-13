@@ -1,18 +1,25 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Image, StyleSheet, Text, View } from 'react-native';
+import type { Pair } from './standWire';
 import { shouldReenter } from './session';
 import { color } from './theme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createDemo, selectDoctorBranch, type BranchId, type DemoData, type DemoSession, type Mutation, type Role } from './demo';
 import { findDemoSession } from './demoAccess';
-import { decodeDemo, encodeDemo } from './demoSnapshot';
+import { deviceStore, type SaveStatus } from './deviceStore';
 
-const storageKey = 'mydoc.medtech.demo.v1';
+type Mode='loading'|'unavailable'|'damaged'|'temporary'|'ready';
 
 type DemoWorkspace = {
   data: DemoData;
   ready: boolean;
-  storageWarning?: string;
+  pair?: Pair;
+  setPair: (pair: Pair | undefined) => void;
+  mode: Mode;
+  retryLoad: () => void;
+  retrySave: () => void;
+  openTemporary: () => void;
+  saveStatus: SaveStatus;
   expired: boolean;
   session?: DemoSession;
   entryRole: Role;
@@ -27,10 +34,14 @@ const Context = createContext<DemoWorkspace | null>(null);
 
 export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState(createDemo);
-  const [ready, setReady] = useState(false);
+  const [mode,setMode] = useState<Mode>('loading');
+  const [loadId,setLoadId] = useState(0);
+  const [saveStatus,setSaveStatus] = useState<SaveStatus>('idle');
+  const [store] = useState(()=>deviceStore(AsyncStorage,setSaveStatus));
+  const ready=mode!=='loading';
   const [session, setSession] = useState<DemoSession>();
+  const [pair,setPair] = useState<Pair>();
   const [entryRole, setEntryRole] = useState<Role>('patient');
-  const [storageWarning, setStorageWarning] = useState<string>();
   const [expired, setExpired] = useState(false);
   const [covered, setCovered] = useState(false);
   const role = session?.role;
@@ -46,6 +57,7 @@ export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
         if (shouldReenter(since, Date.now())) {
           setEntryRole(role);
           setSession(undefined);
+          setPair(undefined);
           setExpired(true);
         }
         since = undefined;
@@ -55,40 +67,32 @@ export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
     return () => listener.remove();
   }, [role]);
   const current = useRef(data);
-  const writes = useRef(Promise.resolve());
-
   useEffect(() => {
     let active = true;
-    async function load() {
-      try {
-        const stored = await AsyncStorage.getItem(storageKey);
-        if (stored !== null && active) {
-          const saved = decodeDemo(stored);
-          current.current = saved;
-          setData(saved);
-        }
-      } catch {
-        if (active) setStorageWarning('Не удалось загрузить предыдущие демоданные.');
-      } finally {
-        if (active) setReady(true);
+    void store.load().then(result => {
+      if (!active) return;
+      if (result.mode === 'ready') {
+        current.current = result.data;
+        setData(result.data);
       }
-    }
-    void load();
+      setMode(result.mode);
+    });
     return () => { active = false; };
-  }, []);
+  }, [loadId, store]);
 
   function commit(next: DemoData) {
     current.current = next;
     setData(next);
-    const snapshot = encodeDemo(next);
-    writes.current = writes.current.then(async () => {
-      try {
-        await AsyncStorage.setItem(storageKey, snapshot);
-        setStorageWarning(undefined);
-      } catch {
-        setStorageWarning('Изменения работают в открытом приложении. Сохранить их на устройстве пока не удалось.');
-      }
-    });
+    void store.save(next);
+  }
+
+  function retryLoad() {
+    setMode('loading');
+    setLoadId(id=>id+1);
+  }
+  function openTemporary() {
+    store.temporary();
+    setMode('temporary');
   }
 
   function run(mutation: (data: DemoData) => Mutation): Mutation {
@@ -114,11 +118,12 @@ export function DemoWorkspaceProvider({ children }: { children: ReactNode }) {
     setCovered(false);
     setExpired(false);
     setEntryRole(nextRole);
+    setPair(undefined);
     setSession(undefined);
   }
 
   return (
-    <Context.Provider value={{ data, ready, storageWarning, expired, session, entryRole, signIn, signOut, changeBranch, run, reset: () => commit(createDemo()) }}>
+    <Context.Provider value={{ data, ready, pair, setPair, mode, retryLoad, retrySave: store.retry, openTemporary, saveStatus, expired, session, entryRole, signIn, signOut, changeBranch, run, reset: () => commit(createDemo()) }}>
       {children}
       {covered && !!session && (
         <View accessibilityViewIsModal style={[StyleSheet.absoluteFill, {

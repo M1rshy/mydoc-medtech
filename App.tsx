@@ -19,6 +19,8 @@ import type { BookingPreset, ClinicScope } from './src/bookingCatalog';
 import { doctorRecords, patientRecords } from './src/clinicRecords';
 import { DemoWorkspaceProvider, useDemoWorkspace } from './src/DemoWorkspace';
 import { DoctorSchedule, ProtocolEditor } from './src/Doctor';
+import { LiveSchedule } from './src/LiveSchedule';
+import { RestoreWorkspace, SaveNotice } from './src/StorageNotice';
 import { Help, type HelpDestination } from './src/Help';
 import { ClinicWalletView, FilterChoices, RecordDetails } from './src/MedicalRecords';
 import { MotionProvider, MotionSection, useReducedMotion } from './src/Motion';
@@ -43,6 +45,7 @@ type Routes = {
   Access: undefined;
   Patient: { tab?: PatientTab; notice?: Notice; scope?: ClinicScope } | undefined;
   Doctor: undefined;
+  Stand: undefined;
   Booking: { visitId?: string; preset?: BookingPreset } | undefined;
   CancelVisit: { visitId: string };
   Result: { visitId: string };
@@ -93,7 +96,8 @@ export default function App() {
 
 function Navigator() {
   const reduced = useReducedMotion();
-  const { ready, session } = useDemoWorkspace();
+  const { ready, session, mode } = useDemoWorkspace();
+  if (mode === 'unavailable' || mode === 'damaged') return <RestoreWorkspace />;
   if (!ready) {
     return (
       <SafeAreaView style={styles.loading}>
@@ -119,6 +123,7 @@ function Navigator() {
             {session.role === 'patient' ? (
               <>
                 <Stack.Screen name="Patient" component={PatientScreen} options={{ title: 'Кабинет пациента' }} />
+                <Stack.Screen name="Stand" component={StandScreen} options={{ title: 'Расписание MyDoc',gestureEnabled:false }} />
                 <Stack.Screen name="Booking" component={BookingScreen} options={{ title: 'Запись на приём' }} />
                 <Stack.Screen name="CancelVisit" component={CancelScreen} options={{ title: 'Отмена записи' }} />
                 <Stack.Screen name="Result" component={ResultScreen} options={{ title: 'Заключение врача' }} />
@@ -154,7 +159,6 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
   const setScope = (next: ClinicScope) => navigation.setParams({ scope: next, notice: undefined });
   const filter = { scope, setScope };
   const visits = patientVisits(workspace.data);
-  const { storageWarning } = workspace;
   useLayoutEffect(() => {
     if (!route.params?.notice) return;
     const frame = requestAnimationFrame(() => scrolls.current[tab]?.scrollTo({ y: 0, animated: false }));
@@ -199,7 +203,7 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
             directionalLockEnabled
           >
             <View style={styles.main}>
-              {storageWarning && <Text accessibilityLiveRegion="polite" style={[styles.feedback, styles.error]}>{storageWarning}</Text>}
+              <SaveNotice />
               {key === tab && route.params?.notice && (
                 <Text accessibilityLiveRegion="polite" style={[styles.feedback, route.params.notice.error && styles.error]}>
                   {route.params.notice.text}
@@ -211,6 +215,8 @@ function PatientScreen({ route, navigation }: ScreenProps<'Patient'>) {
                   data={workspace.data}
                   visits={visits}
                   start={book}
+                  openStand={()=>navigation.push('Stand')}
+                  connected={!!workspace.pair}
                   favorite={doctorId => workspace.run(data => toggleFavorite(data, workspace.session, doctorId))}
                   showVisits={() => choose('visits')}
                   showRecord={visitId => navigation.push('Result', { visitId })}
@@ -310,6 +316,19 @@ function DoctorUpdatesScreen({ navigation }: ScreenProps<'DoctorUpdates'>) {
   );
 }
 
+function StandScreen({navigation}:ScreenProps<'Stand'>){
+  const {pair,setPair}=useDemoWorkspace();
+  const scroll=useRef<Scroll>(null);
+  const back=useRef<()=>void>(navigation.goBack);
+  return (
+    <Frame role="patient" navigation={navigation} scroll={scroll} showHelp={false}
+      detail={{title:'Расписание MyDoc',back:()=>back.current()}}>
+      <LiveSchedule pair={pair} setPair={setPair} close={navigation.goBack} setBack={f=>{back.current=f;}}
+        top={()=>requestAnimationFrame(()=>scroll.current?.scrollTo({y:0,animated:false}))}/>
+    </Frame>
+  );
+}
+
 function BookingScreen({ route, navigation }: ScreenProps<'Booking'>) {
   const { data, run } = useDemoWorkspace();
   const reduced = useReducedMotion();
@@ -394,7 +413,8 @@ function ResultScreen({ route, navigation }: ScreenProps<'Result'>) {
   return (
     <Frame role="patient" navigation={navigation} detail={{ title: 'Заключение', back: navigation.goBack }}>
       {visit?.protocol?.status === 'published' ? (
-        <ConclusionDetails visit={visit} protocol={visit.protocol} back={navigation.goBack} />
+        <ConclusionDetails visit={visit} protocol={visit.protocol} back={navigation.goBack}
+          openRecord={recordId=>navigation.push('RecordFile',{recordId,viewer:{role:'patient'}})} />
       ) : (
         <Unavailable title="Заключение недоступно" detail="Готовые заключения появляются в медкарте после публикации." back={navigation.goBack} />
       )}
@@ -546,7 +566,7 @@ function Frame({
   showHelp?: boolean;
   children: ReactNode;
 }) {
-  const { storageWarning, session, signOut } = useDemoWorkspace();
+  const { session, signOut } = useDemoWorkspace();
   if (session?.role !== role) return null;
   const doctor = session.role === 'doctor' ? doctors.find(item => item.id === session.doctorId) : undefined;
   const personName = doctor?.name ?? demoPatientName;
@@ -620,7 +640,7 @@ function Frame({
       {paged ? children : (
       <ScrollView automaticallyAdjustKeyboardInsets ref={scroll} style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <MotionSection style={styles.main} animate={Platform.OS === 'web'}>
-          {storageWarning && <Text accessibilityLiveRegion="polite" style={[styles.feedback, styles.error]}>{storageWarning}</Text>}
+          <SaveNotice />
           {notice && (
             <Text accessibilityLiveRegion="polite" style={[styles.feedback, notice.error && styles.error]}>
               {notice.text}

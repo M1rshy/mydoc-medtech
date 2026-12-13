@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { clinicWallet, recordText, type ClinicRecord } from './clinicRecords';
 import { branches, clinicOf, formatDate, type BranchId } from './demo';
+import { StudyMedia } from './StudyMedia';
 import { DownloadText } from './DownloadText';
 import { FeedbackButton, MotionSection } from './Motion';
 import { color } from './theme';
@@ -59,7 +60,7 @@ export function RecordList({ records, open }: { records: readonly ClinicRecord[]
         <Card key={record.id}>
           <Text style={typography.label}>{record.title}</Text>
           <Text style={typography.muted}>{clinicOf(record.branchId).title} · {formatDate(record.date)}</Text>
-          <ActionButton label="Открыть файл" variant="secondary" onPress={() => open(record.id)} />
+          <ActionButton label={record.kind==='media'?'Открыть снимок и видео':'Открыть файл'} variant="secondary" onPress={() => open(record.id)} />
         </Card>
       ))}
     </View>
@@ -71,6 +72,7 @@ export function RecordDetails({ record, back }: { record: ClinicRecord; back: ()
     <>
       <Text style={typography.title} accessibilityRole="header">{record.title}</Text>
       <Text style={typography.muted}>{clinicOf(record.branchId).title} · {formatDate(record.date)}</Text>
+      {record.kind==='media'?<StudyMedia/>:<>
       <Card>
         <Tag tone="amber">Демонстрационный документ</Tag>
         {record.fields.map(field => (
@@ -81,6 +83,7 @@ export function RecordDetails({ record, back }: { record: ClinicRecord; back: ()
         ))}
       </Card>
       <DownloadText filename={'mydoc-' + record.id + '.txt'} contents={recordText(record)} />
+      </>}
       <ActionButton label="Назад" variant="secondary" onPress={back} />
     </>
   );

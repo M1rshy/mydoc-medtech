@@ -1,6 +1,6 @@
-import { branches, clinicOf, doctorVisits, type BranchId, type DemoData, type DemoSession } from './demo.ts';
+import { branches, clinicOf, doctorFor, doctorVisits, type BranchId, type DemoData, type DemoSession } from './demo.ts';
 
-export type RecordKind = 'lab' | 'document';
+export type RecordKind = 'lab' | 'document' | 'media';
 
 export type ClinicRecord = {
   id: string;
@@ -8,13 +8,14 @@ export type ClinicRecord = {
   branchId: BranchId;
   date: string;
   title: string;
+  visitId?: string;
   fields: readonly { label: string; value: string }[];
 };
 
 const records: readonly ClinicRecord[] = [
   {
     id: 'md-lab-001', kind: 'lab', branchId: 'md', date: '2026-12-09',
-    title: 'Лабораторный отчёт',
+    title: 'Лабораторный отчёт', visitId: 'visit-previous',
     fields: [
       { label: 'Материал', value: 'Демонстрационный образец MD-1' },
       { label: 'Состояние', value: 'Опубликован в медкарте' },
@@ -23,7 +24,7 @@ const records: readonly ClinicRecord[] = [
   },
   {
     id: 'md-visit-001', kind: 'document', branchId: 'md', date: '2026-12-09',
-    title: 'Справка о посещении',
+    title: 'Справка о посещении', visitId: 'visit-previous',
     fields: [
       { label: 'Услуга', value: 'Первичный приём' },
       { label: 'Специалист', value: 'Анна Соколова' },
@@ -64,7 +65,17 @@ const records: readonly ClinicRecord[] = [
       { label: 'Филиал', value: 'Центральный' },
     ],
   },
+  {
+    id:'md-study-001', kind:'media', branchId:'md', date:'2026-12-09', visitId:'visit-previous',
+    title:'Материалы исследования',
+    fields:[{label:'Учебный набор',value:'Снимок и короткое видео тестового объекта'}],
+  },
 ];
+
+export function linkedRecords(visit:import('./demo.ts').Visit):ClinicRecord[]{
+  if(visit.phase!=='completed'||visit.protocol?.status!=='published'||visit.patientId!=='demo-patient')return [];
+  return records.filter(r=>r.visitId===visit.id && r.branchId===doctorFor(visit.slot).branchId && r.date===visit.slot.date);
+}
 
 export function patientRecords(branchId: BranchId | 'all', kind?: RecordKind): ClinicRecord[] {
   return records.filter(item => (branchId === 'all' || item.branchId === branchId) && (!kind || item.kind === kind));

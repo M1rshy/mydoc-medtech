@@ -7,7 +7,7 @@ import {
 } from './demo';
 import { CalendarButton } from './CalendarButton';
 import { Portrait } from './Portrait';
-import { patientRecords, type RecordKind } from './clinicRecords';
+import { linkedRecords, patientRecords, type RecordKind } from './clinicRecords';
 import { ClinicPicker, type PatientScopeProps } from './ClinicPicker';
 import { FilterChoices, RecordList } from './MedicalRecords';
 import { MotionSection } from './Motion';
@@ -92,6 +92,7 @@ const recordTabs: readonly { value: RecordTab; label: string }[] = [
   { value: 'conclusion', label: 'Заключения' },
   { value: 'lab', label: 'Анализы' },
   { value: 'document', label: 'Документы' },
+  { value: 'media', label: 'Снимки и видео' },
 ];
 
 export function PatientRecord({
@@ -140,10 +141,12 @@ export function PatientRecord({
 export function ConclusionDetails({
   visit,
   protocol,
+  openRecord,
   back,
 }: {
   visit: Visit;
   protocol: Protocol;
+  openRecord:(id:string)=>void;
   back: () => void;
 }) {
   return (
@@ -154,6 +157,10 @@ export function ConclusionDetails({
         <ProtocolBody slot={visit.slot} fields={protocol} />
       </Card>
       <DownloadText filename={'mydoc-conclusion-' + visit.id.replace(/[^a-z0-9-]/gi, '-') + '.txt'} contents={publishedText(visit)} />
+      {linkedRecords(visit).length>0 && <>
+        <Text style={typography.subtitle}>Файлы этого приёма</Text>
+        <RecordList records={linkedRecords(visit)} open={openRecord}/>
+      </>}
       <ActionButton label="Назад" variant="secondary" onPress={back} />
     </>
   );
